@@ -7,7 +7,7 @@ def enter(uid):
     at.selectbox[0].select_index([r["id"] for r in rows].index(uid)); at.button[0].click().run(); assert not at.exception; return at
 def test_no_login_picker_and_pages():
     at = enter("sho")
-    for pg in ["Dashboard", "HS register", "Dare officers", "Dare nomination", "Inspector review", "Scan & extract", "Map", "Contacts", "Reports", "Settings", "Audit log"]:
+    for pg in ["Dashboard", "Capture & AI", "HS register", "Dare officers", "Dare nomination", "Inspector review", "Scan & extract", "Map", "Contacts", "Reports", "Settings", "Audit log"]:
         at.sidebar.radio[0].set_value(pg).run(); assert not at.exception, pg
     assert "unverified" in db.q("select user from audit where action like 'Entered as%' order by id desc limit 1")[0]["user"]
 def test_staff_menu_restricted():
@@ -29,3 +29,8 @@ def test_visit_save_and_review_and_contact_edit():
     at3 = enter("sho"); at3.session_state["page"] = "Contacts"; at3.run(); [b for b in at3.button if b.label == "✏"][0].click().run()
     [t for t in at3.text_input if t.label == "Phone number"][0].set_value("04362 000000"); [b for b in at3.button if b.label == "Save"][0].click().run(); assert not at3.exception
     assert db.one("select count(*) n from contacts where num='04362 000000'")["n"] == 1 and "Contact edited" in db.q("select action from audit order by id desc limit 3")[0]["action"] + db.q("select action from audit order by id desc limit 3")[1]["action"]
+
+def test_capture_page_banner_mock_and_no_hs_dead_end():
+    at = enter("sho"); at.sidebar.radio[0].set_value("Capture & AI").run(); assert not at.exception
+    assert any("MOCK MODE" in w.value for w in at.warning)
+    at.sidebar.radio[0].set_value("Visit entry").run(); assert not at.exception and at.selectbox          # HS picker instead of "open an HS first"

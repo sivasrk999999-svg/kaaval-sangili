@@ -9,6 +9,7 @@ from .core import fmt, jl, days, today, my_stations, can_edit, can_sign, can_exp
 from .geo import GEO, BCOL, dist_m, loc_tag, loc_txt, gm_dir, gm_pin, google_map_html
 from .search import hs_matches
 from .ai import AI, AIError, LABEL
+from .media import stamp_image, mime_for
 from .contacts import GROUPS
 
 
@@ -186,7 +187,12 @@ def get_gps(key):
 # ------------------------------------------------------------------ visit entry
 def visit_entry():
     u = U(); h = db.one("select * from hs where id=:i", i=st.session_state.get("visit_hs"))
-    if not h: st.info("Open an HS first (HS register → Open → New visit)."); return
+    if not h:
+        H = [x for x in all_mine(u) if x["status"] not in ("Closed", "In jail")]
+        if not H: st.info("HS illa."); return
+        pick = st.selectbox("Entha HS-ku visit entry?", H, format_func=lambda x: f"{x['hsno']} · {x['alias']} · Beat {x['beat']}")
+        if st.button("Continue", type="primary"): st.session_state["visit_hs"] = pick["id"]; st.rerun()
+        return
     st.subheader(f"Visit entry – {h['alias']} (HS {h['hsno']})"); n = now_ist()
     st.info(f"🕒 Date & time (automatic, IST, not editable): **{n:%d.%m.%Y %H:%M:%S}**  ·  Officer: {u['rank']} {u['name']}")
     gps = get_gps("visitgps"); 
@@ -197,31 +203,7 @@ def visit_entry():
     present = st.radio("HS present?", ["Present", "Absent"], horizontal=True) == "Present"
     f = {k: st.text_input(l, key="v_" + k) for k, l in [("work", "Present work / income source"), ("fam", "Family at home"), ("assoc", "Associates seen"), ("phone", "Current phone"), ("veh", "Vehicles"), ("bank", "Bank accounts (any new?)"), ("prop", "Property (any new?)"), ("neigh", "Neighbour enquiry")]}
     remarks = st.text_area("Remarks (mandatory)", key="v_rem")
-    st.markdown("**📷 Photo / 🎙 Voice / 🎥 Video** – AI text is only a suggestion ('auto-generated, verify')")
-    media = st.session_state.setdefault("pm", [])
-    cam = st.camera_input("Photo (HS / house / vehicle)", key="cam"); vo = st.audio_input("Voice note", key="vo"); vid = st.file_uploader("Video / audio file", type=["mp4", "mov", "webm", "m4a", "mp3", "wav", "ogg"], key="vid")
-    if st.button("➕ Add captured items + run AI text"):
-        items = []
-        if cam: items.append(("photo", cam.getvalue(), "image/jpeg"))
-        if vo: items.append(("audio", vo.getvalue(), "audio/wav"))
-        if vid: items.append(("video" if vid.type.startswith("video") else "audio", vid.getvalue(), vid.type or "video/mp4"))
-        A = ai(); mode, msg = A.status(); st.caption(msg)
-        for kind, data, mime in items:
-            it = dict(kind=kind, data=base64.b64encode(data).decode(), hash=hashlib.sha256(data).hexdigest(), size=len(data), at=f"{now_ist():%d.%m.%Y %H:%M:%S} IST", gps=gps)
-            try:
-                if kind == "photo": r = A.extract_image(data, mime, "ocr"); it.update(tr_text=r["raw_text"], conf=r["conf"], model=r["model"], tr_en="", tr_roman="", lang="")
-                else: r = A.transcribe(data, mime, kind); it.update(tr_text=r["transcript"], tr_en=r["english"], tr_roman=r["roman"], lang=r["lang"], conf=r["conf"], model=r["model"])
-            except AIError as e: st.error(f"AI failed: {e} – write the text manually in remarks"); it.update(tr_text="", tr_en="", tr_roman="", lang="", conf=0, model="failed")
-            media.append(it)
-        st.rerun()
-    for i, m in enumerate(media):
-        with st.container(border=True):
-            st.markdown(f"{'📷🎥🎙'[['photo','video','audio'].index(m['kind'])]} {m['kind']} · {m['at']} · SHA-256 `{m['hash'][:16]}…`" + (" · " + loc_txt(loc_tag(m['gps'][0], m['gps'][1], m['gps'][2])) if m["gps"] else " · no location"))
-            if m["kind"] == "photo": st.image(base64.b64decode(m["data"]), width=160)
-            st.markdown(f"{chip(LABEL, 'orange')} **Original AI text (not editable):** {m['tr_text'] or '–'}"); 
-            if m["tr_en"]: st.caption("English gist: " + m["tr_en"])
-            m["corr"] = st.text_area("Officer's correction (stored separately)", m.get("corr", ""), key=f"corr{i}")
-            if st.button("Remove", key=f"rm{i}"): media.pop(i); st.rerun()
+    media = capture_block(h, gps)
     reviewed = True
     if media: reviewed = st.checkbox("I have read the AI text and corrected it where wrong. I understand it is NOT a statement under BNSS.", key="airev")
     if st.button("Save visit", type="primary"):
@@ -238,6 +220,77 @@ def visit_entry():
             if m.get("corr", "").strip(): db.q("insert into media_corr(media_id,at,by_user,body) values(:m,:a,:u,:b)", m=mid, a=f"{n:%d.%m.%Y %H:%M} IST", u=u["name"], b=m["corr"].strip())
         log(f"Visit saved – HS {h['hsno']} ({len(media)} media)"); st.session_state["pm"] = []; st.success("Saved. Date/time was stamped by the server."); st.session_state.pop("visit_hs")
 
+
+
+MAX_VIDEO_MB = 50
+def ai_banner(key="x"):
+    A = ai(); mode, msg = A.status()
+    (st.success if mode == "live" else st.error if mode == "blocked" else st.warning)(("🟢 " if mode == "live" else "🟠 " if mode == "mock" else "🔴 ") + msg)
+    if mode == "live" and st.button("Test Gemini connection", key="tg" + key):
+        ok, m = A.test_connection(); (st.success if ok else st.error)(m)
+    return A
+
+def capture_block(h, gps):
+    """Photo (camera), voice (microphone), video + audio/photo file upload. Runs Gemini when a key is set. Items live in st.session_state['pm']."""
+    media = st.session_state.setdefault("pm", []); A = ai_banner("cap")
+    st.caption("Date, time and GPS automatic-aa stamp aagum. AI text = suggestion ('auto-generated, verify').")
+    t1, t2, t3 = st.tabs(["📷 Photo", "🎙 Voice", "🎥 Video"])
+    items = []
+    with t1:
+        cam = st.camera_input("Camera-la photo edunga (browser camera permission → Allow)", key="cam")
+        up = st.file_uploader("…allathu phone camera / gallery-la irundhu photo", type=["jpg", "jpeg", "png", "webp"], key="phup")
+        doc = st.checkbox("Idhu document / card (stamp podaadhe – text mela varaadhu)", key="isdoc")
+        src = cam or up
+        if src: items.append(("photo", src.getvalue(), mime_for(getattr(src, "name", "x.jpg"), "image/jpeg") if up and not cam else "image/jpeg", doc))
+    with t2:
+        vo = st.audio_input("Voice note – mic button click panni pesunga", key="vo")
+        vf = st.file_uploader("…allathu audio file (m4a, mp3, wav)", type=["m4a", "mp3", "wav", "ogg", "aac"], key="vaup")
+        if vo: items.append(("audio", vo.getvalue(), "audio/wav", False))
+        if vf: items.append(("audio", vf.getvalue(), mime_for(vf.name, "audio/mpeg"), False))
+    with t3:
+        st.caption(f"Streamlit-la native video recorder illa. Phone-la 'Browse files' click panna 'Take video / Camera' option varum; video eduthu anuppalam (max {MAX_VIDEO_MB} MB, mp4/mov/webm/3gp).")
+        vid = st.file_uploader("Video", type=["mp4", "mov", "webm", "3gp"], key="vidup")
+        if vid:
+            if vid.size > MAX_VIDEO_MB * 1024 * 1024: st.error(f"Video {vid.size // 1048576} MB – {MAX_VIDEO_MB} MB-ku mela vendaam. Short video edunga.")
+            else: items.append(("video", vid.getvalue(), mime_for(vid.name, "video/mp4"), False))
+    if st.button("➕ Add captured items + run AI text", key="addcap", type="primary"):
+        if not items: st.error("Mudhalla photo / voice / video edunga.")
+        n = now_ist()
+        for kind, data, mime, isdoc in items:
+            at = f"{n:%d.%m.%Y %H:%M:%S} IST"; sha = hashlib.sha256(data).hexdigest(); stored = data
+            gtxt = f"GPS {gps[0]:.5f}, {gps[1]:.5f} ±{round(gps[2])} m" + (" (manual)" if len(gps) > 3 else "") if gps else "GPS not available"
+            if kind == "photo" and not isdoc:
+                try: stored = stamp_image(data, [f"HS {h['hsno']} · {h['alias']}" if h else "Kaaval Sangili capture", at, gtxt])
+                except Exception: stored = data
+            it = dict(kind=kind, data=base64.b64encode(stored).decode() if kind == "photo" else "", hash=sha, size=len(data), at=at, gps=gps)
+            try:
+                with st.spinner("Gemini padikkudhu…"):
+                    if kind == "photo": r = A.extract_image(data, mime, "ocr"); it.update(tr_text=r["raw_text"], conf=r["conf"], model=r["model"], tr_en="", tr_roman="", lang="")
+                    else: r = A.transcribe(data, mime, kind); it.update(tr_text=r["transcript"], tr_en=r["english"], tr_roman=r["roman"], lang=r["lang"], conf=r["conf"], model=r["model"])
+                if r.get("mock"): st.info("MOCK: ithu dummy text. Unmai text-ku GEMINI_API_KEY add pannunga.")
+            except AIError as e:
+                st.error(f"AI fail: {e}  → text-a remarks-la kai-yaala ezhudhunga."); it.update(tr_text="", tr_en="", tr_roman="", lang="", conf=0, model="failed")
+            media.append(it)
+        if items: st.rerun()
+    for i, m in enumerate(media):
+        with st.container(border=True):
+            st.markdown(f"{'📷🎥🎙'[['photo','video','audio'].index(m['kind'])]} {m['kind']} · {m['at']} · SHA-256 `{m['hash'][:16]}…`" + (" · " + loc_txt(loc_tag(m['gps'][0], m['gps'][1], m['gps'][2])) if m["gps"] else " · no location"))
+            if m["kind"] == "photo" and m["data"]: st.image(base64.b64decode(m["data"]), width=220)
+            st.markdown(f"{chip(LABEL, 'orange')} **Original AI text (not editable):** {m['tr_text'] or '–'}")
+            if m["tr_en"]: st.caption("English gist: " + m["tr_en"])
+            if m.get("tr_roman"): st.caption("Tanglish: " + m["tr_roman"])
+            m["corr"] = st.text_area("Officer's correction (stored separately)", m.get("corr", ""), key=f"corr{i}")
+            if st.button("Remove", key=f"rm{i}"): media.pop(i); st.rerun()
+    return media
+
+def capture_page():
+    u = U(); st.subheader("Capture & AI – photo / voice / video"); gps = get_gps("capgps")
+    if gps: st.success(f"📍 GPS ±{round(gps[2])} m · {loc_txt(loc_tag(gps[0], gps[1], gps[2]))}")
+    else: st.info("GPS varala – browser-la location 'Allow' pannunga. Illaina stamp-la 'GPS not available' nu varum.")
+    H = [h for h in all_mine(u) if h["status"] != "Closed"]
+    h = st.selectbox("HS (optional – stamp-ku)", [None] + H, format_func=lambda x: "— no HS —" if not x else f"{x['hsno']} · {x['alias']}")
+    capture_block(h, gps)
+    if h and u["role"] not in ("sp", "dsp") and st.session_state.get("pm") and st.button("➡ Intha items-oda Visit entry-ku po"): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
 
 # ------------------------------------------------------------------ Dare officers
 def dare_officers():
@@ -300,14 +353,15 @@ def review():
 
 # ------------------------------------------------------------------ scan & extract
 def scan():
-    u = U(); st.subheader("Scan & extract"); A = ai(); mode, msg = A.status(); (st.success if mode == "live" else st.warning)(msg)
+    u = U(); st.subheader("Scan & extract"); A = ai_banner("scan")
     st.caption("Photograph a document (HS card, register page, notice). The AI suggests the fields; you correct them and confirm. Nothing is saved without your confirmation.")
     typ = st.selectbox("Document type", ["HS card / register page", "Notice / summons", "ID card (Aadhaar is masked to last 4)", "Handwritten sheet"])
     cam = st.camera_input("Camera"); up = st.file_uploader("…or upload a photo", type=["jpg", "jpeg", "png", "webp"])
     src = cam or up
     if src and st.button("Extract text", type="primary"):
-        try: st.session_state["scan"] = A.extract_image(src.getvalue(), src.type or "image/jpeg", "fields")
-        except AIError as e: st.error(str(e))
+        try:
+            with st.spinner("Gemini padikkudhu…"): st.session_state["scan"] = A.extract_image(src.getvalue(), src.type or "image/jpeg", "fields")
+        except AIError as e: st.error(f"AI fail: {e}")
     s = st.session_state.get("scan")
     if s:
         st.markdown(f"{chip(LABEL, 'orange')} model: {s['model']}"); F = s["fields"]; C = s["conf"]; out = {}
@@ -436,7 +490,7 @@ def settings():
     st.markdown("**Check frequency (days)** " + ("" if sp else "– set by SP office")); cc = st.columns(4); nf = {g: cc[i].number_input(g, 1, 90, fq[g], disabled=not sp, key="fq" + g) for i, g in enumerate(GRADES)}
     if sp and st.button("Save frequency"): db.set_setting("freq", nf); log("Check frequency changed"); st.rerun()
     st.markdown("**Users**"); rows = db.q("select id,name,rank,role,st,sd,beat,dare,active from users" + ("" if sp else " where st=:s"), **({} if sp else {"s": u["st"]})); st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    A = ai(); st.markdown("**AI service**"); st.write(A.status()[1]); st.caption("Key: GEMINI_API_KEY in Streamlit secrets / environment. Tier: GEMINI_TIER=paid for real data. Maps: GOOGLE_MAPS_API_KEY.")
+    st.markdown("**AI service**"); ai_banner("set"); st.caption("Key: GEMINI_API_KEY in Streamlit secrets / environment. Tier: GEMINI_TIER=paid for real data. Maps: GOOGLE_MAPS_API_KEY.")
     if demo_mode() and sp and st.button("↺ Reset demo data"): db.seed(today()); st.rerun()
 
 def audit_page():

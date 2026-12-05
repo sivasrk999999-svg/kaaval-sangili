@@ -34,6 +34,11 @@ GPS, photo/voice/video, AI text kept separate from the officer's correction, rev
 Dare nomination · Inspector review (sign / return) · Scan & extract · Map (beats, limit, fixed points, visit pins, distance from house, Navigate) · Contacts ·
 Reports (9 types, filters, PDF/Word/Excel) · Settings · Audit log.
 
+## Camera, voice, video, Gemini
+Menu → **Capture & AI** (or Visit entry / Scan & extract): photo (`st.camera_input` + file upload with phone camera), voice (`st.audio_input` + file upload), video (file upload, max 50 MB; Streamlit has no native video recorder – on a phone the file picker offers "Take video").
+Top banner: orange **MOCK MODE** until `GEMINI_API_KEY` is in Secrets, green **Gemini connected** once it is (button *Test Gemini connection* makes one tiny real call). Errors from Google are shown in plain Tanglish.
+Photos get date, time, GPS and HS burned in (not for document scans); every item stores SHA-256, IST time and GPS. Default model `gemini-3.8-flash` (change with `GEMINI_MODEL`).
+
 ## Reports
 PDF: Noto Sans + Noto Sans Tamil embedded with HarfBuzz shaping (Tamil renders correctly), repeating table header, "Page X of Y".
 Word: repeating header row, page fields, Tamil run font *Nirmala UI* (Windows font – not embedded in the .docx). Excel: clean tables, Station column, one sheet per section.

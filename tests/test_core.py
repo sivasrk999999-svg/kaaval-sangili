@@ -74,3 +74,49 @@ def test_reports_all_formats():
 
 def test_db_seed_idempotent_and_contacts_blank():
     cs = db.q("select * from contacts"); assert all(c["num"] for c in cs if c["pub"]) and sum(c["pub"] for c in cs) == 8 and sum(1 for c in cs if not c["pub"] and c["num"]) <= 1   # only public numbers pre-filled (<=1: the test that edits one)
+
+
+def test_error_messages_tanglish_no_key_leak():
+    from kaaval.ai import explain
+    for msg, word in [("403 PERMISSION_DENIED API key not valid AIzaSyFAKEKEY", "key thappu"), ("429 RESOURCE_EXHAUSTED quota", "quota"), ("404 models/x is not found", "GEMINI_MODEL"), ("400 INVALID_ARGUMENT too large", "perusu"), ("503 UNAVAILABLE", "busy")]:
+        e = explain(RuntimeError(msg)); assert word in e and "AIza" not in e, msg
+
+def test_default_model_and_status_texts(monkeypatch):
+    from kaaval.ai import MODEL_DEFAULT
+    assert MODEL_DEFAULT == "gemini-3.8-flash"
+    assert "MOCK MODE" in AI().status()[1] and "GEMINI_API_KEY" in AI().status()[1]
+    monkeypatch.setenv("GEMINI_API_KEY", "k"); assert AI().status()[1].startswith("Gemini connected")
+
+def test_big_video_uses_files_api_and_waits(monkeypatch):
+    import kaaval.ai as ai_mod; monkeypatch.setattr(ai_mod, "INLINE_LIMIT", 10); monkeypatch.setattr(ai_mod.time, "sleep", lambda s: None)
+    seen = {}
+    class St:  # file state
+        def __init__(s, n): s.name = n
+    class F:
+        def __init__(s, n): s.state = St(n); s.name = "files/1"; s.uri = "u"; s.mime_type = "video/mp4"
+    class Files:
+        n = 0
+        def upload(self, file, config): seen["mime"] = config["mime_type"]; return F("PROCESSING")
+        def get(self, name): Files.n += 1; return F("ACTIVE" if Files.n >= 2 else "PROCESSING")
+    class R: text = '{"transcript":"நான் வந்தேன்","english":"I came","roman":"naan vandhen","language":"ta","confidence":0.7}'
+    class M:
+        def generate_content(self, **k): seen["parts"] = k["contents"]; return R()
+    class C: files = Files(); models = M()
+    t = AI(client=C()).transcribe(b"x" * 50, "video/mp4", "video"); assert t["transcript"].startswith("நான்") and seen["mime"] == "video/mp4" and Files.n == 2 and seen["parts"][0].state.name == "ACTIVE"
+
+def test_test_connection():
+    class R: text = "OK"
+    class M:
+        def generate_content(self, **k): return R()
+    class C: models = M()
+    ok, m = AI(client=C()).test_connection(); assert ok and "OK" in m
+    class M2:
+        def generate_content(self, **k): raise RuntimeError("403 API key not valid")
+    class C2: models = M2()
+    ok, m = AI(client=C2()).test_connection(); assert not ok and "key thappu" in m
+    ok, m = AI().test_connection(); assert not ok and "MOCK" in m
+
+def test_stamp_image():
+    from PIL import Image; from kaaval.media import stamp_image
+    b = io.BytesIO(); Image.new("RGB", (640, 480), "gray").save(b, "JPEG"); out = stamp_image(b.getvalue(), ["HS D-1 · Kutti", "05.12.2026 13:00:00 IST", "GPS 10.78712, 79.13821 ±8 m"])
+    im = Image.open(io.BytesIO(out)); assert im.size[0] == 640 and im.size[1] > 480

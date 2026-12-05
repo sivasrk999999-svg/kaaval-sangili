@@ -6,7 +6,7 @@ import hashlib, json, os, re, tempfile, time
 from .config import secret, demo_mode
 
 LABEL = "auto-generated, verify"
-MODEL_DEFAULT = "gemini-3.5-flash"     # change with GEMINI_MODEL secret; check Google AI Studio for current model names
+MODEL_DEFAULT = "gemini-3.8-flash"     # stable multimodal model in Google's models page (checked 05.12.2026). Change with the GEMINI_MODEL secret.
 INLINE_LIMIT = 18_000_000
 
 SYSTEM = """You read photographs of Indian police documents (history-sheet cards, register pages, notices, handwritten sheets) and listen to short statements, in Tamil and English.
@@ -40,6 +40,19 @@ def _num01(v): return max(0.0, min(1.0, float(v))) if isinstance(v, (int, float)
 class AIError(Exception): pass
 
 
+def explain(e: Exception) -> str:
+    """Plain Tanglish message for the officer. Never contains the API key."""
+    t = f"{type(e).__name__} {e}".lower()
+    if any(x in t for x in ("api key not valid", "api_key_invalid", "permission_denied", "401", "403", "unauthenticated")): m = "Gemini key thappu allathu anumathi illa. AI Studio-la puthu key eduthu Secrets-la GEMINI_API_KEY maathunga (quotes-kulla space illaama)."
+    elif any(x in t for x in ("429", "resource_exhausted", "quota", "rate")): m = "Gemini quota / limit mudinjiduchu (free tier-la kammi). Konjam neram kazhichu try pannunga allathu paid tier-ku maarunga."
+    elif any(x in t for x in ("404", "not_found", "not found", "is not supported", "unknown model")): m = "Intha model peyar Gemini-la illa / ungal key-ku kidaikkala. Secrets-la GEMINI_MODEL=\"gemini-3.8-flash\" nu set pannunga."
+    elif any(x in t for x in ("400", "invalid_argument", "too large", "exceeds", "payload")): m = "File romba perusu allathu format Gemini-ku puriyala. Chinna / short file try pannunga (photo < 10 MB, video < 50 MB)."
+    elif any(x in t for x in ("503", "500", "unavailable", "overloaded", "deadline", "timeout", "timed out")): m = "Gemini server ippo busy / slow. 1 nimisham kazhichu thirumba try pannunga."
+    elif any(x in t for x in ("connect", "network", "dns", "ssl")): m = "Gemini-ya connect panna mudiyala – internet / server network check pannunga."
+    else: m = "Gemini call fail aachu. Thirumba try pannunga; thodarndhaa SP office/developer-ku intha message sollunga."
+    return f"{m} [{type(e).__name__}]"
+
+
 class AI:
     def __init__(self, client=None, audit_cb=None):
         self.key = secret("GEMINI_API_KEY"); self.model = secret("GEMINI_MODEL", MODEL_DEFAULT); self.tier = secret("GEMINI_TIER", "free").lower()
@@ -49,9 +62,9 @@ class AI:
     @property
     def live(self): return bool(self._client or self.key)
     def status(self):
-        if not self.live: return "mock", "AI: MOCK – dummy results (no GEMINI_API_KEY)"
-        if not demo_mode() and self.tier != "paid": return "blocked", "AI blocked: real-data mode needs GEMINI_TIER=paid (free tier may use content to improve Google products)"
-        return "live", f"AI: LIVE – Gemini {self.model} ({self.tier} tier)"
+        if not self.live: return "mock", "MOCK MODE: GEMINI_API_KEY illa. App → Settings → Secrets-la GEMINI_API_KEY add pannunga. Ippo kaattura text dummy (unmai illa)."
+        if not demo_mode() and self.tier != "paid": return "blocked", "AI NIRUTHTHAPPATTADHU: real-data mode-la GEMINI_TIER=\"paid\" venum (free tier-la anuppum photo/voice Google products improve panna use aagalaam)."
+        return "live", f"Gemini connected ✔ – model {self.model} · {self.tier} tier. (Key correct-aa nu paarkka 'Test Gemini connection' click pannunga.)"
     def _guard(self):
         m, msg = self.status()
         if m == "blocked": raise AIError(msg)
@@ -68,20 +81,49 @@ class AI:
         t0 = time.time(); status = "ok"
         try:
             parts = []
-            if len(data) > INLINE_LIMIT:     # large video/audio -> Files API
+            if len(data) > INLINE_LIMIT:     # large video/audio -> Files API, wait until Google has processed it
                 with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as f: f.write(data)
-                up = self._cl().files.upload(file=f.name, config={"mime_type": mime}); os.unlink(f.name); parts.append(up)
+                up = self._cl().files.upload(file=f.name, config={"mime_type": mime}); os.unlink(f.name)
+                for _ in range(60):
+                    stt = getattr(getattr(up, "state", None), "name", "ACTIVE")
+                    if stt != "PROCESSING": break
+                    time.sleep(3); up = self._cl().files.get(name=up.name)
+                if getattr(getattr(up, "state", None), "name", "") == "FAILED": raise AIError("Google intha video-va process panna mudiyala – vera format (mp4) try pannunga.")
+                parts.append(up)
             else: parts.append(types.Part.from_bytes(data=data, mime_type=mime))
             parts.append(prompt)
-            r = self._cl().models.generate_content(model=self.model, contents=parts, config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0, response_mime_type="application/json"))
-            txt = (getattr(r, "text", "") or "").strip()
+            try:
+                r = self._cl().models.generate_content(model=self.model, contents=parts, config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0, response_mime_type="application/json"))
+                txt = (getattr(r, "text", "") or "").strip()
+            except Exception as e1:      # Google's newer docs use the Interactions API – try it once if this SDK has it
+                cl = self._cl()
+                if not hasattr(cl, "interactions") or any(x in str(e1).lower() for x in ("api key", "401", "403", "429", "quota")): raise
+                import base64 as b64
+                kindp = "image" if mime.startswith("image") else "video" if mime.startswith("video") else "audio"
+                inp = [{"type": kindp, "data": b64.b64encode(data).decode(), "mime_type": mime}, {"type": "text", "text": SYSTEM + "\n\n" + prompt}] if len(data) <= INLINE_LIMIT else None
+                if inp is None: raise
+                try: txt = (cl.interactions.create(model=self.model, input=inp, response_format={"type": "text", "mime_type": "application/json"}).output_text or "").strip()
+                except Exception: raise e1
+            
             m = re.search(r"\{[\s\S]*\}", txt.replace("```json", "").replace("```", ""))
             if not m: raise AIError("model did not return JSON")
             try: return json.loads(m.group(0))
             except json.JSONDecodeError: raise AIError("model returned invalid JSON")
         except AIError: status = "bad_output"; raise
-        except Exception as e: status = "error"; raise AIError(f"Gemini call failed ({type(e).__name__})") from e
+        except Exception as e: status = "error"; raise AIError(explain(e)) from e
         finally: self.audit_cb(kind, hashlib.sha256(data).hexdigest(), len(data), int((time.time() - t0) * 1000), status, self.model)
+
+    def test_connection(self):
+        """Tiny real call to check key + model. Returns (ok, Tanglish message). Mock mode -> (False, ...)."""
+        m, msg = self.status()
+        if m != "live": return False, msg
+        from google.genai import types
+        try:
+            r = self._cl().models.generate_content(model=self.model, contents="Reply with the single word OK", config=types.GenerateContentConfig(temperature=0, max_output_tokens=8))
+            self.audit_cb("test_connection", hashlib.sha256(b"ping").hexdigest(), 4, 0, "ok", self.model)
+            return True, f"Gemini connection OK ✔ (model {self.model}) – reply: {(getattr(r, 'text', '') or '').strip()[:20]}"
+        except Exception as e:
+            self.audit_cb("test_connection", hashlib.sha256(b"ping").hexdigest(), 4, 0, "error", self.model); return False, explain(e)
 
     # ---- photo -> fields / text
     def extract_image(self, data: bytes, mime="image/jpeg", task="fields"):

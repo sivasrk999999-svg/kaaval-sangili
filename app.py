@@ -11,8 +11,8 @@ db.engine()
 if "user" not in st.session_state:
     ui.login(); st.stop()
 u = st.session_state["user"]
-PAGES = {"Dashboard": ui.dashboard, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Dare officers": ui.dare_officers, "My Dare list": ui.my_dare,
-         "Dare nomination": ui.nominate, "Inspector review": ui.review, "Scan & extract": ui.scan, "Map": ui.map_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Settings": ui.settings, "Audit log": ui.audit_page}
+PAGES = {"Dashboard": ui.dashboard, "Capture & AI": ui.capture_page, "Scan & extract": ui.scan, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Dare officers": ui.dare_officers,
+         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Settings": ui.settings, "Audit log": ui.audit_page}
 hide = set()
 if u["role"] == "staff": hide |= {"Dare officers", "Dare nomination", "Inspector review", "Reports", "Settings", "Audit log"}
 if u["role"] in ("sp", "dsp"): hide |= {"Visit entry", "My Dare list", "Scan & extract"}
