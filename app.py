@@ -4,7 +4,24 @@ from kaaval import ui, db
 from kaaval.config import APP_NAME, APP_NAME_TA, demo_mode, require_login
 from kaaval.core import can_edit, can_sign, can_export, is_sup
 
-st.set_page_config(page_title=f"{APP_NAME}", page_icon="⛓", layout="centered")
+st.set_page_config(page_title=f"{APP_NAME}", page_icon="⛓", layout="wide")
+CSS = """<style>
+.block-container{max-width:1200px;padding-top:2rem}
+[data-testid=stMetric]{background:#fff;border:1px solid #E1E6EF;border-left:5px solid #1F3A68;border-radius:12px;padding:14px 18px;box-shadow:0 1px 3px rgba(20,30,60,.06)}
+[data-testid=stMetricValue]{color:#1F3A68;font-weight:700}
+[data-testid=stSidebar]{background:#1F3A68}
+[data-testid=stSidebar] *{color:#EAF0FB!important}
+[data-testid=stSidebar] .stButton button{background:transparent;border:1px solid #8FA5CC}
+[data-testid=stSidebar] [data-testid=stAlert] *{color:#5C4400!important}
+[data-testid=stSidebar] [role=radiogroup] label{padding:5px 8px;border-radius:8px}
+[data-testid=stSidebar] [role=radiogroup] label:has(input:checked){background:rgba(255,255,255,.18);font-weight:700}
+[data-testid=stSidebar] [role=radiogroup] label>div:first-child{display:none}
+h1,h2,h3{color:#1F3A68}
+.stButton button,.stDownloadButton button{border-radius:10px}
+[data-testid=stDataFrame]{border-radius:12px;box-shadow:0 1px 3px rgba(20,30,60,.06)}
+[data-baseweb=tab-list]{gap:6px}
+</style>"""
+st.markdown(CSS, unsafe_allow_html=True)
 if not demo_mode() and not require_login():
     st.error("REAL-DATA mode (DEMO_MODE=0) needs REQUIRE_LOGIN=1. Without a login anyone with the link could read and edit police data. App stopped."); st.stop()
 db.engine()

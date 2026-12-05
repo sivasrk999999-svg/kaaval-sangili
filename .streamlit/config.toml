@@ -7,3 +7,7 @@ gatherUsageStats = false
 toolbarMode = "viewer"
 [theme]
 primaryColor = "#1F3A68"
+backgroundColor = "#F4F6FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1B2430"
+font = "sans serif"
