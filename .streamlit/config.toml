@@ -1,0 +1,9 @@
+[server]
+enableXsrfProtection = true
+maxUploadSize = 50
+[browser]
+gatherUsageStats = false
+[client]
+toolbarMode = "viewer"
+[theme]
+primaryColor = "#1F3A68"

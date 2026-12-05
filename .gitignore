@@ -1,0 +1,26 @@
+# secrets and local config – NEVER commit
+.env
+.env.*
+.streamlit/secrets.toml
+secrets.toml
+*.pem
+*.key
+# data – the demo DB is generated; real data never belongs in git
+data/
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+exports/
+# generated reports and real-looking files
+*.xlsx
+*.docx
+*.pdf
+*.csv
+!tests/**/*.csv
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

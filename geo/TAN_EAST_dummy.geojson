@@ -1,0 +1,301 @@
+{
+ "type": "FeatureCollection",
+ "station": "te",
+ "note": "DUMMY coordinates for structure only \u2013 replace with the traced official boundary",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "limit",
+    "name": "Station limit (DUMMY)"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.126,
+       10.802
+      ],
+      [
+       79.156,
+       10.802
+      ],
+      [
+       79.156,
+       10.768
+      ],
+      [
+       79.126,
+       10.768
+      ],
+      [
+       79.126,
+       10.802
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "beat",
+    "beat": 1,
+    "name": "North \u2013 Karanthai / Palliagraharam"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.126,
+       10.802
+      ],
+      [
+       79.156,
+       10.802
+      ],
+      [
+       79.156,
+       10.789
+      ],
+      [
+       79.126,
+       10.789
+      ],
+      [
+       79.126,
+       10.802
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "beat",
+    "beat": 2,
+    "name": "Keelavasal \u2013 Old Town"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.126,
+       10.789
+      ],
+      [
+       79.14,
+       10.789
+      ],
+      [
+       79.14,
+       10.777
+      ],
+      [
+       79.126,
+       10.777
+      ],
+      [
+       79.126,
+       10.789
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "beat",
+    "beat": 3,
+    "name": "East Gate \u2013 Town Karambai"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.14,
+       10.789
+      ],
+      [
+       79.156,
+       10.789
+      ],
+      [
+       79.156,
+       10.777
+      ],
+      [
+       79.14,
+       10.777
+      ],
+      [
+       79.14,
+       10.789
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "beat",
+    "beat": 4,
+    "name": "South \u2013 M.Chavadi / Nagai Rd"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.126,
+       10.777
+      ],
+      [
+       79.156,
+       10.777
+      ],
+      [
+       79.156,
+       10.768
+      ],
+      [
+       79.126,
+       10.768
+      ],
+      [
+       79.126,
+       10.777
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "Keelavasal junction",
+    "beat": 2
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.133,
+     10.783
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "Palliagraharam",
+    "beat": 1
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.145,
+     10.796
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "Karanthai",
+    "beat": 1
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.13,
+     10.799
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "East Gate",
+    "beat": 3
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.15,
+     10.7845
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "Town Karambai",
+    "beat": 3
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.153,
+     10.78
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "T-Square (Tholkappiyar Square), Pattukottai Rd",
+    "beat": 4
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.14,
+     10.7715
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "Delta Cop point",
+    "beat": 4
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.147,
+     10.774
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "point",
+    "name": "M.Chavadi",
+    "beat": 4
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.133,
+     10.77
+    ]
+   }
+  }
+ ]
+}
