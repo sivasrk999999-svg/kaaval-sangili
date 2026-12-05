@@ -120,3 +120,12 @@ def test_stamp_image():
     from PIL import Image; from kaaval.media import stamp_image
     b = io.BytesIO(); Image.new("RGB", (640, 480), "gray").save(b, "JPEG"); out = stamp_image(b.getvalue(), ["HS D-1 · Kutti", "05.12.2026 13:00:00 IST", "GPS 10.78712, 79.13821 ±8 m"])
     im = Image.open(io.BytesIO(out)); assert im.size[0] == 640 and im.size[1] > 480
+
+
+def test_person_report_tamil_pdf():
+    from kaaval import ai, reports
+    r = ai.AI(client=None).describe_person(b"x") if False else None
+    marks = [dict(type="scar", loc="Left eyebrow", loc_ta="இடது புருவம்", desc="2 cm scar", desc_ta="2 செ.மீ தழும்பு")]
+    feats = {"build": dict(en="medium", ta="நடுத்தர உடல்வாகு")}
+    R = reports.person_report({"name": "T", "rank": "SI", "role": "staff"}, marks, feats)
+    assert reports.to_pdf(R)[:4] == b"%PDF" and reports.to_docx(R)[:2] == b"PK"

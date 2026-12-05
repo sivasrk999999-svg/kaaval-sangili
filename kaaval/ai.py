@@ -24,6 +24,15 @@ AUDIO_PROMPT = """Transcribe this recording of a statement / voice note. People 
  "roman": string (the same speech typed in English letters, Tanglish, for search),
  "language": string, "confidence": 0-1}
 If nothing is audible return empty strings and confidence 0."""
+PERSON_PROMPT = """This is a photograph of a person taken by police for a descriptive roll. Describe ONLY what is clearly VISIBLE: identification marks and physical features. Do NOT say who the person is, do NOT guess name, age in years, religion, caste, community, nationality, or criminality. If something is not visible, leave it out or return null. Reply as JSON:
+{"marks": [{"type": "tattoo|scar|mole|birthmark|burn|cut|deformity|amputation|other", "location": string (body part and left/right, in English), "description": string (shape, size, colour, text of a tattoo copied exactly), "description_tamil": string (same in Tamil), "location_tamil": string (in Tamil), "confidence": 0-1}],
+ "features": {"build": "slim|medium|stout|muscular|null", "hair": string|null, "beard_moustache": string|null, "glasses": boolean|null, "head_covering": string|null, "clothing": string|null, "other": string|null},
+ "features_tamil": {"build": string|null, "hair": string|null, "beard_moustache": string|null, "glasses": string|null, "head_covering": string|null, "clothing": string|null, "other": string|null},
+ "photo_quality": "good|fair|poor", "note": string (what could not be seen, e.g. 'only face visible, body marks not checked')}"""
+MOCK_PERSON = {"marks": [{"type": "tattoo", "location": "Right forearm", "description": "Tattoo of a snake with the word 'Kutti' (demo)", "description_tamil": "பாம்பு படம் மற்றும் 'குட்டி' என்ற எழுத்து பச்சை (demo)", "location_tamil": "வலது முன்கை", "confidence": 0.8},
+                         {"type": "scar", "location": "Left eyebrow", "description": "About 2 cm vertical scar (demo)", "description_tamil": "சுமார் 2 செ.மீ நீளமுள்ள நேர் தழும்பு (demo)", "location_tamil": "இடது புருவம்", "confidence": 0.7}],
+               "features": {"build": "medium", "hair": "Short black hair", "beard_moustache": "Thick moustache", "glasses": False, "head_covering": None, "clothing": "Check shirt", "other": None},
+               "features_tamil": {"build": "நடுத்தர உடல்வாகு", "hair": "குட்டையான கருப்பு முடி", "beard_moustache": "அடர்த்தியான மீசை", "glasses": "இல்லை", "head_covering": None, "clothing": "கட்டம் போட்ட சட்டை", "other": None}, "photo_quality": "fair", "note": "(Demo) mock result"}
 MOCK_VOICE = [("நான் daily lorry ஓட்டுறேன் sir. வீட்டுக்கு பக்கத்துல புதுசா vehicle எதுவும் வாங்கல. Friend சரவணன் அப்பப்போ வருவான்.", "I drive a lorry daily, sir. I have not bought any new vehicle near the house. My friend Saravanan visits sometimes.",
                "naan daily lorry ottureen sir. veetukku pakkathula pudhusa vehicle edhuvum vaangala. friend saravanan appappo varuvaan.", "Tamil + English mix", 0.74),
               ("Bank passbook வீட்ல இருக்கு. Account number எனக்கு நியாபகம் இல்ல, wife கிட்ட கேளுங்க.", "The bank passbook is at home. I don't remember the account number, ask my wife.", "bank passbook veetla irukku. account number enakku niyabagam illa, wife kitta kelunga.", "Tamil + English mix", 0.70)]
@@ -143,6 +152,19 @@ class AI:
              "cases": "Demo PS Cr. 201/26; Demo PS Cr. 118/25", "dates": "Opened 12.03.2019"}
         c = {k: v for k, v in zip(f, [0.93, 0.88, 0.86, 0.71, 0.9, 0.62, 0.8, 0.5, 0.74, 0.69])}
         return {"mock": True, "label": LABEL, "task": "fields", "fields": f, "conf": c, "raw_text": "(mock) printed text of the card", "model": "mock"}
+
+    # ---- person photo -> identification marks + features (description only, no identity)
+    def describe_person(self, data: bytes, mime="image/jpeg"):
+        if self._guard() == "mock": o = MOCK_PERSON; mock = True
+        else: o = self._call("describe_person", data, mime, PERSON_PROMPT); mock = False
+        c = lambda v, n=200: _clip(v, n) if isinstance(v, str) else ""
+        marks = [dict(type=c(m.get("type"), 20), loc=c(m.get("location"), 80), desc=c(m.get("description")), loc_ta=c(m.get("location_tamil"), 80), desc_ta=c(m.get("description_tamil")), conf=_num01(m.get("confidence")))
+                 for m in (o.get("marks") or [])[:15] if isinstance(m, dict)]
+        fe = o.get("features") if isinstance(o.get("features"), dict) else {}; ft = o.get("features_tamil") if isinstance(o.get("features_tamil"), dict) else {}
+        keys = ["build", "hair", "beard_moustache", "glasses", "head_covering", "clothing", "other"]
+        fe = {k: ("Yes" if v is True else "No" if v is False else v) for k, v in fe.items()}
+        feats = {k: dict(en=c(str(fe.get(k)) if fe.get(k) not in (None, "") else ""), ta=c(str(ft.get(k)) if ft.get(k) not in (None, "") else "")) for k in keys}
+        return {"mock": mock, "label": LABEL, "marks": marks, "features": feats, "quality": c(o.get("photo_quality"), 10), "note": c(o.get("note"), 300), "model": "mock" if mock else self.model}
 
     # ---- voice / video -> transcript
     def transcribe(self, data: bytes, mime="audio/wav", kind="audio"):

@@ -242,3 +242,21 @@ def to_pdf(R) -> bytes:
                 r = t.row()
                 for v in rr: r.cell(_plain(v))
     return bytes(pdf.output())
+
+
+FEAT_LBL = {"build": ("Build", "உடல்வாகு"), "hair": ("Hair", "முடி"), "beard_moustache": ("Beard / moustache", "தாடி / மீசை"), "glasses": ("Glasses", "கண்ணாடி"),
+            "head_covering": ("Head covering", "தலை உறை"), "clothing": ("Clothing seen", "உடை"), "other": ("Other", "மற்றவை")}
+
+
+def person_report(user, marks, feats, photo_b64=None, h=None, note="", quality=""):
+    """Descriptive-roll style report (identification marks + features) in Tamil / English. marks = list of dicts (loc, loc_ta, type, desc, desc_ta); feats = {key: {en, ta}}."""
+    n = now_ist()
+    sec1 = dict(title="A. அடையாள அடையாளங்கள் / Identification marks", cols=["#", "உடல் பகுதி / Location", "வகை / Type", "விவரம் (தமிழ்)", "Description"],
+                rows=[[i + 1, f"{m.get('loc_ta') or ''} / {m.get('loc') or ''}", m.get("type") or "", m.get("desc_ta") or "", m.get("desc") or ""] for i, m in enumerate(marks)] or [["", "", "", "", "அடையாளங்கள் எதுவும் தெரியவில்லை / none visible"]], photo=photo_b64)
+    sec2 = dict(title="B. உடல் அம்சங்கள் / Physical features", cols=["அம்சம் / Feature", "விவரம் (தமிழ்)", "Description"],
+                rows=[[f"{FEAT_LBL[k][1]} / {FEAT_LBL[k][0]}", v.get("ta", ""), v.get("en", "")] for k, v in feats.items() if v.get("ta") or v.get("en")])
+    lines = [f"புகைப்பட தரம் / Photo quality: {quality or '–'}"] + ([f"குறிப்பு / Note: {note}"] if note else []) + ["", "இந்த விவரங்கள் புகைப்படத்தில் தெரிந்தவை மட்டுமே; AI மூலம் தயாரிக்கப்பட்டு அதிகாரியால் சரிபார்க்கப்பட்டன.",
+             "(Auto-generated from the photograph, verified by the officer. Visible features only – not an identification of the person.)", "", "Signature – Officer ______________      Signature – SHO ______________"]
+    ex = [("HS", f"{h['hsno']} {h['alias']}"), ("Station", stname(h["st"]))] if h else []
+    return dict(kind="person", title="Identification Marks & Features Report", ta="அடையாளக் குறிகள் மற்றும் உடல் அம்சங்கள் அறிக்கை", meta=_meta(user, ex), sections=[sec1, sec2, dict(title="C. Certificate", lines=lines)],
+                filename=f"person_marks_{n.strftime('%d%m%Y_%H%M')}")

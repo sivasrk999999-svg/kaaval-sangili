@@ -295,6 +295,49 @@ def capture_page():
     capture_block(h, gps)
     if h and u["role"] not in ("sp", "dsp") and st.session_state.get("pm") and st.button("➡ Intha items-oda Visit entry-ku po"): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
 
+def _small_jpeg(data, w=420):
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB"); im.thumbnail((w, w * 2)); b = io.BytesIO(); im.save(b, "JPEG", quality=80); return b.getvalue()
+
+
+def marks_page():
+    """Photo of a person -> visible identification marks + features (Tamil/English) -> one-click report. Description only, no face-matching."""
+    u = U(); st.subheader("அடையாளக் குறிகள் / Marks & features report"); A = ai_banner("marks")
+    st.caption("Oruthara photo eduthaa, theriyura marks (tattoo, thazhumbu, mole…) + udal amsangal AI ezhudhum. Neenga check panni, 'Generate report' click – Tamil report udane varum. Aal-a adayalam kaattaadhu; photo-la theriyuradhu mattum.")
+    n_ = st.session_state.setdefault("mkn", 0)
+    H = [h for h in all_mine(u) if h["status"] != "Closed"]; h = st.selectbox("HS (optional – report-la serkka)", [None] + H, format_func=lambda x: "— no HS —" if not x else f"{x['hsno']} · {x['alias']}", key="mkhs")
+    up = st.file_uploader("📸 Photo edu / upload (back camera)", type=["jpg", "jpeg", "png", "webp"], key=f"mkup{n_}")
+    with st.expander("Live camera (laptop / front camera)"): cam = st.camera_input("Take photo", key=f"mkcam{n_}", label_visibility="collapsed")
+    src = cam or up
+    if not src: st.session_state.pop("mk", None); return
+    data = src.getvalue(); sha = hashlib.sha256(data).hexdigest(); M = st.session_state.get("mk")
+    if not M or M["sha"] != sha:   # auto-run when a new photo arrives
+        try:
+            with st.spinner("Gemini padikkudhu…"): r = A.describe_person(data, mime_for(getattr(src, "name", "x.jpg"), "image/jpeg") if up and not cam else "image/jpeg")
+        except AIError as e: st.error(f"AI fail: {e}"); return
+        M = st.session_state["mk"] = dict(sha=sha, r=r, photo=base64.b64encode(_small_jpeg(data)).decode())
+    r = M["r"]; st.image(base64.b64decode(M["photo"]), width=200)
+    if r.get("mock"): st.info("MOCK: ithu dummy result. Unmai result-ku GEMINI_API_KEY add pannunga.")
+    st.markdown(f"{chip(LABEL, 'orange')} Photo quality: **{r['quality'] or '–'}**" + (f" · {r['note']}" if r["note"] else ""))
+    st.markdown("**Marks** – thevai illaadhadha delete pannalaam, thappu irundha thiruththalaam, puthusa add pannalaam")
+    df = st.data_editor(pd.DataFrame(r["marks"], columns=["type", "loc", "loc_ta", "desc", "desc_ta", "conf"]).rename(columns={"type": "Type", "loc": "Location", "loc_ta": "இடம்", "desc": "Description", "desc_ta": "விவரம்", "conf": "Conf"}),
+                        num_rows="dynamic", hide_index=True, width="stretch", key=f"mkm{sha[:8]}")
+    st.markdown("**Features**"); feats = {}
+    for k, (en, ta) in reports.FEAT_LBL.items():
+        c1, c2 = st.columns(2); v = r["features"][k]
+        feats[k] = dict(en=c1.text_input(en, v["en"], key=f"mkf{k}{sha[:8]}"), ta=c2.text_input(ta, v["ta"], key=f"mkt{k}{sha[:8]}"))
+    chk = st.checkbox("Photo-oda check panniten – correct", key=f"mkchk{sha[:8]}")
+    if st.button("📄 Generate report", type="primary", disabled=not chk):
+        marks = [dict(type=x["Type"] or "", loc=x["Location"] or "", loc_ta=x["இடம்"] or "", desc=x["Description"] or "", desc_ta=x["விவரம்"] or "") for x in df.to_dict("records") if any(str(v) not in ("", "None", "nan") for k, v in x.items() if k != "Conf")]
+        R = reports.person_report(u, marks, feats, M["photo"], h, r["note"], r["quality"]); st.session_state["mkrep"] = dict(R=R, pdf=reports.to_pdf(R), docx=reports.to_docx(R)); log(f"Marks report generated – photo sha256 {sha[:16]}… {len(marks)} marks" + (f" · HS {h['hsno']}" if h else ""))
+    if not chk: st.caption("Mudhalla check box tick pannunga (AI text = suggestion).")
+    S = st.session_state.get("mkrep")
+    if S:
+        a, b = st.columns(2); st.success(f"{S['R']['title']} ready")
+        a.download_button("⬇ PDF (Tamil)", S["pdf"], S["R"]["filename"] + ".pdf", "application/pdf", on_click=lambda: log("Export PDF – marks report"))
+        b.download_button("⬇ Word", S["docx"], S["R"]["filename"] + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", on_click=lambda: log("Export DOCX – marks report"))
+        if st.button("Pudhu aal – clear"): st.session_state["mkn"] = n_ + 1; st.session_state.pop("mkrep", None); st.session_state.pop("mk", None); st.rerun()
+
 # ------------------------------------------------------------------ Dare officers
 def dare_officers():
     u = U(); stf = st_filter("dstf"); H = [h for h in all_mine(u, stf) if h["status"] != "Closed"]; r = core.rnd()
