@@ -234,30 +234,33 @@ def capture_block(h, gps):
     """Photo (camera), voice (microphone), video + audio/photo file upload. Runs Gemini when a key is set. Items live in st.session_state['pm']."""
     media = st.session_state.setdefault("pm", []); A = ai_banner("cap")
     st.caption("Date, time and GPS automatic-aa stamp aagum. AI text = suggestion ('auto-generated, verify').")
+    n_ = st.session_state.setdefault("capn", 0); seen = st.session_state.setdefault("pm_seen", set())   # key suffix rotates after each capture so widgets reset for the next one
     t1, t2, t3 = st.tabs(["📷 Photo", "🎙 Voice", "🎥 Video"])
     items = []
     with t1:
-        cam = st.camera_input("Camera-la photo edunga (browser camera permission → Allow)", key="cam")
-        up = st.file_uploader("…allathu phone camera / gallery-la irundhu photo", type=["jpg", "jpeg", "png", "webp"], key="phup")
         doc = st.checkbox("Idhu document / card (stamp podaadhe – text mela varaadhu)", key="isdoc")
-        src = cam or up
-        if src: items.append(("photo", src.getvalue(), mime_for(getattr(src, "name", "x.jpg"), "image/jpeg") if up and not cam else "image/jpeg", doc))
+        st.caption("📱 Phone-la: **Browse files → Take photo** = back camera, full quality. Photo eduthadhum thaanaaga save aagum – vera button vendaam.")
+        ups = st.file_uploader("📸 Photo edu / gallery-la irundhu (back camera)", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key=f"phup{n_}")
+        with st.expander("Live camera (laptop / front camera)"):
+            cam = st.camera_input("Take photo", key=f"cam{n_}", label_visibility="collapsed")
+        for f in ups: items.append(("photo", f.getvalue(), mime_for(f.name, "image/jpeg"), doc))
+        if cam: items.append(("photo", cam.getvalue(), "image/jpeg", doc))
     with t2:
-        vo = st.audio_input("Voice note – mic button click panni pesunga", key="vo")
-        vf = st.file_uploader("…allathu audio file (m4a, mp3, wav)", type=["m4a", "mp3", "wav", "ogg", "aac"], key="vaup")
+        vo = st.audio_input("Voice note – mic button click panni pesunga", key=f"vo{n_}")
+        vf = st.file_uploader("…allathu audio file (m4a, mp3, wav)", type=["m4a", "mp3", "wav", "ogg", "aac"], key=f"vaup{n_}")
         if vo: items.append(("audio", vo.getvalue(), "audio/wav", False))
         if vf: items.append(("audio", vf.getvalue(), mime_for(vf.name, "audio/mpeg"), False))
     with t3:
-        st.caption(f"Streamlit-la native video recorder illa. Phone-la 'Browse files' click panna 'Take video / Camera' option varum; video eduthu anuppalam (max {MAX_VIDEO_MB} MB, mp4/mov/webm/3gp).")
-        vid = st.file_uploader("Video", type=["mp4", "mov", "webm", "3gp"], key="vidup")
+        st.caption(f"Phone-la 'Browse files' → 'Take video' – video eduthadhum thaanaaga save aagum (max {MAX_VIDEO_MB} MB, mp4/mov/webm/3gp).")
+        vid = st.file_uploader("Video", type=["mp4", "mov", "webm", "3gp"], key=f"vidup{n_}")
         if vid:
             if vid.size > MAX_VIDEO_MB * 1024 * 1024: st.error(f"Video {vid.size // 1048576} MB – {MAX_VIDEO_MB} MB-ku mela vendaam. Short video edunga.")
             else: items.append(("video", vid.getvalue(), mime_for(vid.name, "video/mp4"), False))
-    if st.button("➕ Add captured items + run AI text", key="addcap", type="primary"):
-        if not items: st.error("Mudhalla photo / voice / video edunga.")
+    items = [it for it in items if hashlib.sha256(it[1]).hexdigest() not in seen]
+    if items:   # auto-add: no extra button click
         n = now_ist()
         for kind, data, mime, isdoc in items:
-            at = f"{n:%d.%m.%Y %H:%M:%S} IST"; sha = hashlib.sha256(data).hexdigest(); stored = data
+            at = f"{n:%d.%m.%Y %H:%M:%S} IST"; sha = hashlib.sha256(data).hexdigest(); seen.add(sha); stored = data
             gtxt = f"GPS {gps[0]:.5f}, {gps[1]:.5f} ±{round(gps[2])} m" + (" (manual)" if len(gps) > 3 else "") if gps else "GPS not available"
             if kind == "photo" and not isdoc:
                 try: stored = stamp_image(data, [f"HS {h['hsno']} · {h['alias']}" if h else "Kaaval Sangili capture", at, gtxt])
@@ -271,7 +274,7 @@ def capture_block(h, gps):
             except AIError as e:
                 st.error(f"AI fail: {e}  → text-a remarks-la kai-yaala ezhudhunga."); it.update(tr_text="", tr_en="", tr_roman="", lang="", conf=0, model="failed")
             media.append(it)
-        if items: st.rerun()
+        st.session_state["capn"] = n_ + 1; st.rerun()
     for i, m in enumerate(media):
         with st.container(border=True):
             st.markdown(f"{'📷🎥🎙'[['photo','video','audio'].index(m['kind'])]} {m['kind']} · {m['at']} · SHA-256 `{m['hash'][:16]}…`" + (" · " + loc_txt(loc_tag(m['gps'][0], m['gps'][1], m['gps'][2])) if m["gps"] else " · no location"))
