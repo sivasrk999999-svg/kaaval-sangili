@@ -1,6 +1,6 @@
 """Kaaval Sangili – HS management (Thanjavur District Police). Run: streamlit run app.py"""
 import streamlit as st
-from kaaval import ui, db
+from kaaval import ui, ui_station, db
 from kaaval.config import APP_NAME, APP_NAME_TA, demo_mode, require_login
 from kaaval.core import can_edit, can_sign, can_export, is_sup
 
@@ -12,9 +12,9 @@ if "user" not in st.session_state:
     ui.login(); st.stop()
 u = st.session_state["user"]
 PAGES = {"Dashboard": ui.dashboard, "Capture & AI": ui.capture_page, "Scan & extract": ui.scan, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Dare officers": ui.dare_officers,
-         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Settings": ui.settings, "Audit log": ui.audit_page}
+         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "UI pendency": ui_station.ui_page, "CCTV map": ui_station.cctv_page, "Case property": ui_station.prop_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Settings": ui.settings, "Audit log": ui.audit_page}
 hide = set()
-if u["role"] == "staff": hide |= {"Dare officers", "Dare nomination", "Inspector review", "Reports", "Settings", "Audit log"}
+if u["role"] == "staff": hide |= {"Case property", "Dare officers", "Dare nomination", "Inspector review", "Reports", "Settings", "Audit log"}
 if u["role"] in ("sp", "dsp"): hide |= {"Visit entry", "My Dare list", "Scan & extract"}
 if u["role"] not in ("sp", "sho", "insp"): hide |= {"Settings", "Audit log"}
 if not can_edit(u): hide |= {"Dare nomination"}

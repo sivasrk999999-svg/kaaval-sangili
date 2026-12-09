@@ -32,7 +32,14 @@ Create real users (hashed password, asked on the terminal): `python scripts/crea
 Dashboard · HS register (Tanglish search, add/edit, cases, family, associates, financial tables, actions, house location) · Visit entry (auto date-time from the server,
 GPS, photo/voice/video, AI text kept separate from the officer's correction, review tick before save) · Dare officers (tap officer → all their HS) · My Dare list ·
 Dare nomination · Inspector review (sign / return) · Scan & extract · Map (beats, limit, fixed points, visit pins, distance from house, Navigate) · Contacts ·
-Reports (9 types, filters, PDF/Word/Excel) · Settings · Audit log.
+Reports (12 types, filters, PDF/Word/Excel) · Settings · Audit log.
+
+**Model Police Station modules** (`kaaval/station.py` rules, `kaaval/ui_station.py` screens):
+* **UI pendency** – UI case list with IO, UI reason, next action + date, date-wise work done; RED = next action overdue, no work-done entry in 7 days, reason not written or no IO;
+  age bands, reason-wise, IO-wise, monthly reduction target (% of UI on the 1st, set by SHO/Inspector), disposal (charge sheet / final report / transfer). Beat staff see only their own cases.
+* **CCTV map** – camera points (owner, phone, cameras, road-facing, night vision, recording days, status, last check) on the beat map; *Nearest cameras* from a fixed point, HS house or phone GPS
+  (for footage collection, short-retention cameras flagged); *Coverage gaps* = fixed points and A+/A HS houses with no working road-facing camera within 150 m; field check / add with GPS.
+* **Case property** – seized bikes, cars etc. lying in the station: 5 stages (lying → owner traced → petition in court → order received → disposed), action list, hearing dates, staff, disposal mode.
 
 ## Camera, voice, video, Gemini
 Menu → **Capture & AI** (or Visit entry / Scan & extract): photo (`st.camera_input` + file upload with phone camera), voice (`st.audio_input` + file upload), video (file upload, max 50 MB; Streamlit has no native video recorder – on a phone the file picker offers "Take video").
