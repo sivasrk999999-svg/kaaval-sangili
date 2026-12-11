@@ -37,8 +37,9 @@ def engine():
         if url.startswith("postgres"):  # autoincrement syntax differs
             global SCHEMA
             SCHEMA = [s.replace("integer primary key autoincrement", "serial primary key") for s in SCHEMA]
+        from .station import SCHEMA as STATION_SCHEMA   # UI pendency, CCTV, case property tables
         with _ENGINE.begin() as c:
-            for s in SCHEMA: c.execute(text(s))
+            for s in SCHEMA + STATION_SCHEMA: c.execute(text(s))
         ensure_seed()
     return _ENGINE
 
@@ -154,4 +155,6 @@ def seed(today):
     from .profile import seed_demo
     seed_demo(H, today)
     set_setting("freq", DEFAULT_FREQ); set_setting("round", {"label": "Dare officer HS visit", "start": today, "deadline": today, "time": "17:00"}); set_setting("seed_day", today)
+    from .station import seed as station_seed
+    station_seed(today, USERS)
     audit("system", "Demo data loaded")

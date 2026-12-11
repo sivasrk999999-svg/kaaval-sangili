@@ -25,7 +25,9 @@ REPORT_TYPES = {
     "hs_sheet": "HS Details Sheet with photos (one HS, A–H)", "hs_profile": "HS Profile (one HS)", "fin": "Financial Investigation & Property Freezing (one HS, Parts A–F)", "offender": "Offender Statement (one HS, Parts A–D)",
     "dare": "Dare officer visit report", "weekly": "Weekly HS check summary", "missed": "Missed / overdue check list", "beat": "Beat-wise HS list",
     "rollup": "Station and sub-division roll-up", "sp": "SP daily report numbers", "gaps": "HS profile gaps (photo / mobile / income / MCU / bond missing)",
+    "ui": "UI pendency reduction report", "cctv": "CCTV mapping register", "prop": "Case property (seized vehicles) disposal report",
 }
+STATION_KINDS = {"ui", "cctv", "prop"}   # built in station.py
 ONE_HS = {"hs_sheet", "hs_profile", "fin", "offender"}
 
 
@@ -57,7 +59,10 @@ def build(kind, user, f, hsid=None):
         h = next((x for x in all_mine(user) if x["id"] == hsid), None)     # scope check: only HS this user may see
         if not h: raise PermissionError("no access to this HS")
         return _one_hs(kind, user, h)
-    if kind == "dare":
+    if kind in STATION_KINDS:
+        from .station import report
+        R.update(report(kind, user, f.get("st")))
+    elif kind == "dare":
         rows = []
         for c in db.q("select * from checks where dare=1 and date>=:a and date<=:b order by date, time", a=d1, b=d2):
             h = db.one("select * from hs where id=:i", i=c["hs"])

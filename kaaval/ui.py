@@ -62,6 +62,10 @@ def dashboard():
     if c["missed"] or c["ret"]: st.warning(f"Dare round: {c['missed']} missed, {c['ret']} returned by Inspector")
     A = [a for a in core.actions_for(ids) if a["status"] not in OPEN_NOT]
     st.caption(f"Open actions: {len(A)} (NBW {sum(a['type']=='nbw' for a in A)}, Goondas {sum(a['type']=='goondas' for a in A)}, Bond/Violation {sum(a['type'] in ('bond','bondviol') for a in A)})")
+    from . import station as S
+    us = S.ui_summary(S.ui_mine(u)); cams = S.cctv_mine(u); pl = [p for p in S.prop_mine(u) if not p["stage"].startswith("5")]
+    st.caption(f"Model station: UI pending {us['pending']} ({us['red']} RED, disposed {us['closed']}/{us['target']} this month) · CCTV {sum(c['status']=='Working' for c in cams)}/{len(cams)} working"
+               + ("" if u["role"] == "staff" else f" · case property lying {len(pl)}"))
 
 def date_ago(n):
     from datetime import date, timedelta
