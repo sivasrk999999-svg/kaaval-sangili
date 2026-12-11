@@ -1,5 +1,5 @@
 """Streamlit screens. Every screen checks the logged-in user's role/scope through core.* helpers."""
-import base64, hashlib, io, json
+import base64, hashlib, html, io, json
 import pandas as pd
 import streamlit as st
 import bcrypt
@@ -11,6 +11,7 @@ from .search import hs_matches
 from .ai import AI, AIError, LABEL
 from .media import stamp_image, mime_for
 from .contacts import GROUPS
+from .theme import chip_html, DARE_TONE, GRADE_TONE
 
 
 def t(ta, en): return ta if st.session_state.get("lang", "ta") == "ta" else en      # Tamil is the default language
@@ -399,9 +400,10 @@ def my_dare():
     for h in sorted(H, key=lambda h: ("missed ret pending visited nb seen jail".split().index(dare_status(h)))):
         s = dare_status(h); v = core.round_visit(h["id"])
         with st.container(border=True):
-            c1 = st.columns([1, 5, 3]); 
+            c1 = st.columns([1, 5, 3])
             with c1[0]: img(h["photo"], 56)
-            c1[1].markdown(f"**{h['name'].replace('(Demo) ','')}** @ {h['alias']} · {chip(h['grade'], GCOL.get(h['grade'], 'gray'))}  \nHS {h['hsno']} · Beat {h['beat']}  \n🏠 {h['address']}  \n{DS[s][1]} **{DS[s][0]}**" + (f" — Inspector: {v['sign_remarks']}" if s == "ret" and v else ""))
+            c1[1].markdown(f'<div class="ks-name">{html.escape(h["name"].replace("(Demo) ", ""))} @ {html.escape(h["alias"] or "")}</div><div class="ks-sub">HS {html.escape(h["hsno"])} · Beat {h["beat"]}</div><div class="ks-sub">🏠 {html.escape(h["address"] or "")}</div>'
+                           + chip_html(t("வகை ", "Grade ") + h["grade"], GRADE_TONE.get(h["grade"], "gray")) + chip_html(DS[s][0], DARE_TONE.get(s, "gray")) + (f'<div class="ks-sub">Inspector: {html.escape(v["sign_remarks"] or "")}</div>' if s == "ret" and v else ""), unsafe_allow_html=True)
             with c1[2]:
                 if s != "jail" and st.button(t("🎙 விசாரணை தொடங்கு", "🎙 Start interview"), key="mv" + h["id"], type="primary", width="stretch"): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
                 if s == "visited" and st.button(t("✔ குறிப்பேடு எழுதினேன்", "✔ Notebook written"), key="nb" + h["id"], width="stretch"): db.q("update checks set notebook=1 where id=:i", i=v["id"]); log(f"Notebook written – HS {h['hsno']}"); st.rerun()

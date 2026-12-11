@@ -1,0 +1,40 @@
+2026-12-11 17:47:16.222 Could not bind IPv6 wildcard address :::8599; falling back to 0.0.0.0:8599.
+2026-12-11 17:47:16.247 Uvicorn server started on 0.0.0.0:8599
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8599
+  Network URL: http://192.0.2.2:8599
+  External URL: http://3.12.200.173:8599
+
+2026-12-11 17:47:25.128 Uncaught app execution
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/streamlit/runtime/scriptrunner/exec_code.py", line 136, in exec_func_with_error_handling
+    result = func()
+  File "/usr/local/lib/python3.13/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 953, in code_to_exec
+    exec(code, module.__dict__)  # noqa: S102
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/kaaval-sangili/app.py", line 12, in <module>
+    db.engine()
+    ~~~~~~~~~^^
+  File "/home/user/kaaval-sangili/kaaval/db.py", line 31, in engine
+    if url.startswith("sqlite:///"): os.makedirs(os.path.dirname(url[10:]), exist_ok=True)
+                                     ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+FileNotFoundError: [Errno 2] No such file or directory: ''
+2026-12-11 17:48:05.657 Uncaught app execution
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.13/site-packages/streamlit/runtime/scriptrunner/exec_code.py", line 136, in exec_func_with_error_handling
+    result = func()
+  File "/usr/local/lib/python3.13/site-packages/streamlit/runtime/scriptrunner/script_runner.py", line 953, in code_to_exec
+    exec(code, module.__dict__)  # noqa: S102
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/kaaval-sangili/app.py", line 12, in <module>
+    db.engine()
+    ~~~~~~~~~^^
+  File "/home/user/kaaval-sangili/kaaval/db.py", line 31, in engine
+    if url.startswith("sqlite:///"): os.makedirs(os.path.dirname(url[10:]), exist_ok=True)
+                                     ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 228, in makedirs
+FileNotFoundError: [Errno 2] No such file or directory: ''
+  Stopping...
