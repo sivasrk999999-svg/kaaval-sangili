@@ -81,3 +81,9 @@ Real HS names/addresses/phones are **never committed** (this repository is publi
 4. Import works only with `REQUIRE_LOGIN=1`, or `LOCAL_ONLY=1` on the station's own PC (not on the internet). After an import the daily dummy re-seed stops; *Reset demo data* wipes it.
 
 **Before real data goes on any cloud deploy:** SP's written permission, `REQUIRE_LOGIN=1` (better `DEMO_MODE=0` + real users via `scripts/create_user.py`), a private app / India-region database, and the file kept off GitHub (`.gitignore` blocks `*.csv`, `*.xlsx`, `*REAL*`).
+
+## HS check only (SHO, 11.12.2026)
+The app is only for HS checks. Menu: Dashboard · HS register (profile, photos, HS details PDF, MCU/bond per HS) · Visit entry (typed / voice / video notes) ·
+Capture & AI (Gemini document/photo capture) · My Dare list · Dare officers · Dare nomination · Inspector review · Reports · Import HS list · Settings · Audit log.
+Beat staff see only: Dashboard, HS register, Visit entry, Capture & AI, My Dare list.
+Scan & extract, Map, Contacts, UI pendency, CCTV map and Case property are hidden. The code is kept; set `SHOW_EXTRA_MODULES=1` to show them again.
