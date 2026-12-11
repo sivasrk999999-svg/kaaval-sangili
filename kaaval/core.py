@@ -17,6 +17,7 @@ def my_stations(u):
     return [u["st"]]
 
 def can_edit(u): return u["role"] in ("insp", "sho", "writer")
+def can_field(u): return u["role"] in ("insp", "sho", "writer", "staff")     # field details + photo upload (beat staff only for HS in their scope)
 def can_sign(u): return u["role"] in ("insp", "sho")
 def can_export(u): return u["role"] != "staff"
 def is_sup(u): return u["role"] in ("sp", "dsp", "insp", "sho", "writer")

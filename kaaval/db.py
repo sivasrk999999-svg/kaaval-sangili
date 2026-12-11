@@ -21,6 +21,9 @@ SCHEMA = [
     "create table if not exists contacts(id text primary key, g text, name text, num text, scope text, note text, pub integer default 0)",
     "create table if not exists audit(id integer primary key autoincrement, t text, ist text, user text, action text)",
     "create table if not exists settings(k text primary key, v text)",
+    "create table if not exists hs_extra(hs text primary key, data text, updated_at text, updated_by text)",      # detailed HS profile (JSON) – kaaval/profile.py
+    """create table if not exists hs_photos(id text primary key, hs text, kind text, at text, by_user text, by_name text, hash text, lat double precision, lng double precision,
+       data text, note text, main integer default 0)""",                                                         # HS photo gallery (face / house / vehicle …)
 ]
 
 
@@ -147,5 +150,7 @@ def seed(today):
         q("insert into acts(id,hs,type,date,status,ref,due,note) values(:i,:h,:t,:d,:s,:r,:du,:n)", i=a[0], h=a[1], t=a[2], d=dago(a[3]), s=a[4], r=a[5], du=dago(a[6]) if a[6] is not None else "", n=a[7])
     for c in contact_seed():
         q("insert into contacts(id,g,name,num,scope,note,pub) values(:id,:g,:name,:num,:scope,:note,:pub)", **c)
+    from .profile import seed_demo
+    seed_demo(H, today)
     set_setting("freq", DEFAULT_FREQ); set_setting("round", {"label": "Dare officer HS visit", "start": today, "deadline": today, "time": "17:00"}); set_setting("seed_day", today)
     audit("system", "Demo data loaded")

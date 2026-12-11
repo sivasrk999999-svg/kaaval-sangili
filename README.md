@@ -34,6 +34,14 @@ GPS, photo/voice/video, AI text kept separate from the officer's correction, rev
 Dare nomination · Inspector review (sign / return) · Scan & extract · Map (beats, limit, fixed points, visit pins, distance from house, Navigate) · Contacts ·
 Reports (9 types, filters, PDF/Word/Excel) · Settings · Audit log.
 
+## HS photos and full profile (11.12.2026)
+HS detail → **📷 Photos**: camera or phone gallery (several at once), photo type Face front / side / Full body / House / Vehicle / Tattoo-mark / Other.
+Each photo gets HS No, type, IST date-time, officer and GPS burned in; SHA-256 of the original is stored; the first face photo becomes the main photo (⭐ to change). Beat staff, Writer, SHO and Inspector can upload; only Writer/SHO/Inspector can delete (audit-logged). SP/DSP view only.
+HS detail → **Full profile**: present address, landmark, GPS, mobile numbers, vehicles, income source, identification marks (Aadhaar last 4 digits only), MCU status, bond status/MC No/period,
+associates, phone contacts (who he talks to), pending cases & court appearance, last 10 visits. A progress bar shows "Profile x/13" and what is missing; the register shows 📷 count and Profile x/13.
+Reports: **HS Details Sheet with photos** (one HS, A–H, station layout with photo box + photo page) and **HS profile gaps** (station list of what is missing).
+Photos are stored base64 in the database – fine for the demo; for real use move them to private India-region object storage.
+
 ## Camera, voice, video, Gemini
 Menu → **Capture & AI** (or Visit entry / Scan & extract): photo (`st.camera_input` + file upload with phone camera), voice (`st.audio_input` + file upload), video (file upload, max 50 MB; Streamlit has no native video recorder – on a phone the file picker offers "Take video").
 Top banner: orange **MOCK MODE** until `GEMINI_API_KEY` is in Secrets, green **Gemini connected** once it is (button *Test Gemini connection* makes one tiny real call). Errors from Google are shown in plain Tanglish.
