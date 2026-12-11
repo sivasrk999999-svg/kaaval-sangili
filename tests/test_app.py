@@ -7,7 +7,7 @@ def enter(uid):
     at.selectbox[0].select_index([r["id"] for r in rows].index(uid)); at.button[0].click().run(); assert not at.exception; return at
 def test_no_login_picker_and_pages():
     at = enter("sho")
-    for pg in ["Dashboard", "Capture & AI", "HS register", "Dare officers", "Dare nomination", "Inspector review", "Scan & extract", "Map", "Contacts", "Reports", "Settings", "Audit log"]:
+    for pg in ["Dashboard", "Capture & AI", "Marks report", "HS register", "Visit entry", "My Dare list", "Dare officers", "Dare nomination", "Inspector review", "Reports", "Ask", "One HS format", "Import HS list", "Settings", "Audit log"]:
         at.sidebar.radio(key="nav").set_value(pg).run(); assert not at.exception, pg
     assert "unverified" in db.q("select user from audit where action like 'Entered as%' order by id desc limit 1")[0]["user"]
 def test_staff_menu_restricted():
@@ -19,7 +19,8 @@ def test_login_mode(monkeypatch):
     monkeypatch.setenv("REQUIRE_LOGIN", "1"); at = T.AppTest.from_file(APP, default_timeout=60).run()
     at.text_input[0].set_value("sho"); at.text_input[1].set_value("wrong"); at.button[0].click().run(); assert at.error and "user" not in at.session_state
     at.text_input[0].set_value("sho"); at.text_input[1].set_value("demo123"); at.button[0].click().run(); assert at.session_state["user"]["id"] == "sho"
-def test_visit_save_and_review_and_contact_edit():
+def test_visit_save_and_review_and_contact_edit(monkeypatch):
+    monkeypatch.setenv("SHOW_EXTRA_MODULES", "1")
     at = enter("d1"); hs = db.one("select * from hs where dare='d1' and status='Active' limit 1")
     at.session_state["visit_hs"] = hs["id"]; at.session_state["page"] = "Visit entry"; at.run(); assert not at.exception
     ta = [t for t in at.text_area if t.key == "v_rem"][0]; ta.set_value("(test) house visited"); [b for b in at.button if b.label == "Save visit"][0].click().run(); assert not at.exception
@@ -34,3 +35,9 @@ def test_capture_page_banner_mock_and_no_hs_dead_end():
     at = enter("sho"); at.sidebar.radio(key="nav").set_value("Capture & AI").run(); assert not at.exception
     assert any("MOCK MODE" in w.value for w in at.warning)
     at.sidebar.radio(key="nav").set_value("Visit entry").run(); assert not at.exception and at.selectbox          # HS picker instead of "open an HS first"
+
+def test_hs_check_only_menu(monkeypatch):
+    extra = ("Scan & extract", "Map", "Contacts", "UI pendency", "CCTV map", "Case property", "ஆவணம் படிக்க", "வரைபடம்", "தொலைபேசி எண்கள்")
+    at = enter("sho"); assert not [o for o in at.sidebar.radio(key="nav").options if any(x in o for x in extra)]
+    at.session_state["page"] = "Case property"; at.run(); assert at.session_state["page"] == "Dashboard"      # hidden page cannot be opened
+    assert len(enter("1101").sidebar.radio(key="nav").options) <= 7
