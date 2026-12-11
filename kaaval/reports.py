@@ -6,7 +6,7 @@ import io, json, os
 from datetime import timedelta, date
 from . import db
 from .config import DISTRICT, FOOTER, stname, sdof, STATIONS, GRADES, ACT_TYPES, now_ist
-from .core import (all_mine, last_check, overdue, days, fmt, jl, today, dare_status, DS, officer_name, fin_count, actions_for, freq)
+from .core import (all_mine, last_check, overdue, days, fmt, jl, today, dare_status, DS, officer_name, fin_count, actions_for, freq, dare_label)
 
 FONT_DIR = os.path.join(os.path.dirname(__file__), "fonts")
 TBL = {
@@ -127,7 +127,7 @@ def _one_hs(kind, user, h):
     A = [[ACT_TYPES.get(a["type"], a["type"]), fmt(a["date"]), a["status"], a["ref"]] for a in db.q("select * from acts where hs=:h", h=h["id"])]
     A1 = dict(title="A1. Particulars of the offender / குற்றவாளி விவரம்", cols=["Item", "Details"], rows=[["Police Station", stname(h["st"])], ["Sub-Division", sdof(h["st"])], ["HS No / Grade", f"{h['hsno']} / {h['grade']}"], ["Name (English)", h["name"]],
          ["Name (Tamil)", h["ta"] or ""], ["Alias", h["alias"]], ["Father", h["father"]], ["Age", h["age"]], ["Address", h["address"]], ["Phone", h["phone"]], ["Occupation", h["occupation"]], ["Beat / Status", f"{h['beat']} / {h['status']}"],
-         ["Dare officer", officer_name(h["dare"]) if h["dare"] else "—"], ["House location", "" if h["lat"] is None else f"{h['lat']:.5f}, {h['lng']:.5f}"]], photo=h["photo"])
+         ["Dare officer", dare_label(h)], ["House location", "" if h["lat"] is None else f"{h['lat']:.5f}, {h['lng']:.5f}"]], photo=h["photo"])
     T = lambda k, rows: dict(title=TBL[k][0], cols=TBL[k][1], rows=rows or [[""] * len(TBL[k][1])])
     R = dict(kind=kind, ta="", meta=_meta(user, [("HS", f"{h['hsno']} {h['alias']}"), ("Station", stname(h["st"]))]), filename=f"{kind}_{h['hsno'].replace('/','-')}_{now_ist().strftime('%d%m%Y_%H%M')}")
     if kind == "hs_sheet":
@@ -158,10 +158,10 @@ def _hs_sheet(R, h, cases, assoc):
     bond = g("bond_status") + (f" – {g('bond_ref')}" if g("bond_ref") else "") + (f", {g('bond_from')} to {g('bond_to')}" if g("bond_from") else "")
     if not bond and bond_acts: bond = f"{bond_acts[0]['status']} – {bond_acts[0]['ref']}"
     A = dict(title="A. Register details", cols=["Item", "Details"], photo=main_photo(h), photo_right=True, rows=[
-        ["HS No. / Category", f"{h['hsno']} / {h['grade']}"], ["Name", f"{h['name']} @ {h['alias']}"], ["Name (Tamil)", h["ta"] or ""], ["Age", h["age"]], ["Father", h["father"]],
-        ["Address (register)", h["address"]], ["SDO / Police station", f"{sdof(h['st'])} / {stname(h['st'])} PS"], ["Beat", f"Beat {h['beat']}"], ["Present status", h["status"]],
+        ["HS No. / Category", f"{h['hsno']} / {h['grade']}" + (f" ({g('hs_type')})" if g("hs_type") else "")], ["Name", f"{h['name']} @ {h['alias']}"], ["Name (Tamil)", h["ta"] or ""], ["Age", h["age"]], ["Father", h["father"]],
+        ["Address (register)", h["address"]], ["SDO / Police station", f"{sdof(h['st'])} / {stname(h['st'])} PS"], ["Beat", f"Beat {h['beat']}"], ["Present status", h["status"] + (f" – {g('status_detail')}" if g("status_detail") else "")],
         ["Bond (126/129 BNSS)", bond or "—"], ["MCU", (g("mcu_status") + (f" – {g('mcu_date')}" if g("mcu_date") else "")) or "—"],
-        ["Dare officer", officer_name(h["dare"]) if h["dare"] else "—"], ["Last check recorded", f"{fmt(lc['date'])} {lc['time']} – {lc['by_name']}" if lc else "No entry"]])
+        ["Dare officer", dare_label(h)], ["Last check recorded", f"{fmt(lc['date'])} {lc['time']} – {lc['by_name']}" if lc else "No entry"]])
     B = dict(title="B. Address, location & mobile", cols=["Item", "Details"], rows=[
         ["Present residential address", g("present_address")], ["Landmark / street", g("landmark")], ["Native place / other address", g("native")],
         ["House location (GPS)", "" if h["lat"] is None else f"{h['lat']:.5f}, {h['lng']:.5f} ({h['geo_src'] or '–'})"], ["HS mobile No(s).", g("mobiles")], ["WhatsApp / other app", g("whatsapp")],

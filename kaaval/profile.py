@@ -12,6 +12,10 @@ PHOTO_KINDS = {"face": "Face – front", "face_side": "Face – side", "full": "
 
 # key, label, kind ("text" / "select" / "date"), options
 FIELDS = {
+    "A. Register (from station HS list / import)": [
+        ("hs_type", "HS type", "select", ["", "Rowdy", "Suspect", "KD", "MOB", "DC", "HO"]), ("status_detail", "Present status – details (jail Cr No / staying where)", "text", None),
+        ("dare_officer", "Dare officer (as per order)", "text", None), ("dare_officer_phone", "Dare officer cell", "text", None),
+        ("district_list", "District list status (LIR / yet to bind over …)", "text", None), ("remarks", "Remarks / beat action", "text", None)],
     "B. Address, location & mobile": [
         ("present_address", "Present residential address", "text", None), ("landmark", "Landmark / street", "text", None),
         ("native", "Native place / other address", "text", None), ("mobiles", "HS mobile No(s). (comma separated)", "text", None),

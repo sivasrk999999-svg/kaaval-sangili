@@ -43,6 +43,12 @@ def officer_name(oid):
     if oid == "insp": return "Inspector K. Manikandan (Demo)"
     u = db.one("select label from users where id=:i", i=oid); return u["label"] if u else (oid or "—")
 
+def dare_label(h):
+    """Dare officer: app user if linked, else the officer named in the imported HS list (text)."""
+    if h.get("dare"): return officer_name(h["dare"])
+    from .profile import get_extra
+    ex = get_extra(h["id"]); return " ".join(x for x in [ex.get("dare_officer", ""), f"({ex['dare_officer_phone']})" if ex.get("dare_officer_phone") else ""] if x) or "—"
+
 def round_visit(hid):
     r = rnd(); return db.one("select * from checks where hs=:h and dare=1 and date>=:s and date<=:e order by date desc, time desc limit 1", h=hid, s=r["start"], e=r["deadline"])
 
