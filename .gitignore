@@ -18,6 +18,12 @@ exports/
 *.pdf
 *.csv
 !tests/**/*.csv
+# template = DUMMY rows only
+!templates/hs_import_template.csv
+# real station HS lists – keep on the office PC, never here
+*REAL*
+*_real*
+HS_Import_*
 # python
 __pycache__/
 *.pyc

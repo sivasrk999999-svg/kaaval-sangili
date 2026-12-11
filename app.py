@@ -12,11 +12,11 @@ if "user" not in st.session_state:
     ui.login(); st.stop()
 u = st.session_state["user"]
 PAGES = {"Dashboard": ui.dashboard, "Capture & AI": ui.capture_page, "Scan & extract": ui.scan, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Dare officers": ui.dare_officers,
-         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "UI pendency": ui_station.ui_page, "CCTV map": ui_station.cctv_page, "Case property": ui_station.prop_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Settings": ui.settings, "Audit log": ui.audit_page}
+         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "UI pendency": ui_station.ui_page, "CCTV map": ui_station.cctv_page, "Case property": ui_station.prop_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Import HS list": ui.import_page, "Settings": ui.settings, "Audit log": ui.audit_page}
 hide = set()
-if u["role"] == "staff": hide |= {"Case property", "Dare officers", "Dare nomination", "Inspector review", "Reports", "Settings", "Audit log"}
+if u["role"] == "staff": hide |= {"Case property", "Dare officers", "Dare nomination", "Inspector review", "Reports", "Import HS list", "Settings", "Audit log"}
 if u["role"] in ("sp", "dsp"): hide |= {"Visit entry", "My Dare list", "Scan & extract"}
-if u["role"] not in ("sp", "sho", "insp"): hide |= {"Settings", "Audit log"}
+if u["role"] not in ("sp", "sho", "insp"): hide |= {"Import HS list", "Settings", "Audit log"}
 if not can_edit(u): hide |= {"Dare nomination"}
 if not can_sign(u): hide |= {"Inspector review"}
 names = [p for p in PAGES if p not in hide and p != "HS detail" or (p == "HS detail" and st.session_state.get("page") == "HS detail")]
@@ -27,5 +27,5 @@ with st.sidebar:
     st.session_state["nav"] = st.session_state["page"]        # buttons elsewhere can jump to a page by setting session_state["page"]
     st.radio("Menu", names, key="nav", label_visibility="collapsed", on_change=lambda: st.session_state.update(page=st.session_state["nav"]))
     if st.button("Logout"): ui.log("Logout"); st.session_state.clear(); st.rerun()
-    if demo_mode(): st.warning("DEMO – dummy data only" + ("" if require_login() else " · no login"))
+    if demo_mode(): st.warning(("REAL HS list loaded – confidential" if db.get_setting("real_data") else "DEMO – dummy data only") + ("" if require_login() else " · no login"))
 PAGES[st.session_state["page"]]()

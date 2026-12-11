@@ -1,0 +1,3 @@
+﻿station,hs_no,hs_type,category,name,alias,father,age,name_tamil,beat,address,status,status_detail,bond_status,bond_ref,bond_from,bond_to,mcu_status,mcu_ref,dare_officer,dare_officer_phone,dare_user_id,mobile,occupation,district_list,remarks
+te,D-901/26,Rowdy,C,(Dummy) Kumar,Kutti,S/o (Dummy) Raman,28,குமார்,2,"No.1, Demo Street, Keelavasal",Present,,In force,"126 BNSS, MC 000/2026",01.01.2026,31.12.2026,Taken,,SSI 0000 (Dummy),,,,Daily wage,,dummy row – delete
+te,D-902/26,Rowdy,B,(Dummy) Selvam,,S/o (Dummy) Muthu,31,,3,"No.2, Demo Street, East Gate",In jail,Jail – Demo PS Cr 000/26,Not executed,,,,Pending,,HC 0000 (Dummy),,,,,,dummy row – delete

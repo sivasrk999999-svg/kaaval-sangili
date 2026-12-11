@@ -5,6 +5,8 @@ import streamlit as st
 import bcrypt
 from . import db, core, reports
 from .config import *
+from . import profile as prof
+from .core import can_field
 from .core import fmt, jl, days, today, my_stations, can_edit, can_sign, can_export, is_sup, all_mine, overdue, last_check, dare_status, dare_count, officer_name, DS
 from .geo import GEO, BCOL, dist_m, loc_tag, loc_txt, gm_dir, gm_pin, google_map_html
 from .search import hs_matches
@@ -80,7 +82,7 @@ def st_filter(key="stf"):
 def hs_list():
     st.subheader("HS பதிவேடு / Register"); u = U(); stf = st_filter()
     q = st.text_input("🔍 Search – name / alias / HS No / father (Tamil, English or Tanglish)", placeholder="kutty, குட், D-105 …")
-    c1, c2, c3 = st.columns(3); gr = c1.multiselect("Grade", GRADES); bt = c2.selectbox("Beat", ["All", 1, 2, 3, 4]); sts = c3.selectbox("Status", ["All", "Active", "In jail", "Absconding"])
+    c1, c2, c3 = st.columns(3); gr = c1.multiselect("Grade", GRADES); bt = c2.selectbox("Beat", ["All", 1, 2, 3, 4]); sts = c3.selectbox("Status", ["All", "Active", "In jail", "Absconding", "Staying outside"])
     H = all_mine(u, stf)
     if q: H = [h for h in H if hs_matches(h, q)]
     if gr: H = [h for h in H if h["grade"] in gr]
@@ -90,7 +92,9 @@ def hs_list():
     for h in H[:60]:
         o, d = overdue(h); c = st.columns([1, 6, 2])
         with c[0]: img(h["photo"], 50)
-        c[1].markdown(f"**{h['name'].replace('(Demo) ','')}** {h['ta'] or ''} @ {h['alias']} · `{h['grade']}` · HS {h['hsno']}  \n{stname(h['st'])} · Beat {h['beat']} · {h['status']}" + (f" · :red[check overdue {d} d]" if o else ""))
+        fa, fb, _ = prof.completeness(h); npho = prof.photo_count(h["id"])
+        c[1].markdown(f"**{h['name'].replace('(Demo) ','')}** {h['ta'] or ''} @ {h['alias']} · `{h['grade']}` · HS {h['hsno']}  \n{stname(h['st'])} · Beat {h['beat']} · {h['status']}" + (f" · :red[check overdue {d} d]" if o else "")
+                      + f"  \n📷 {npho} · Profile {fa}/{fb}" + (" ✅" if fa == fb else ""))
         if c[2].button("Open", key="o" + h["id"]): st.session_state["hs"] = h["id"]; st.session_state["page"] = "HS detail"; st.rerun()
     if can_edit(u): 
         with st.expander("➕ Add HS"): hs_form(None)
@@ -113,8 +117,12 @@ def hs_detail():
     if not h or h["st"] not in my_stations(u) or (u["role"] == "staff" and not (u["beat"] and h["beat"] == u["beat"]) and h["dare"] != u["id"]): st.warning("Not found / no access"); return
     o, d = overdue(h); c = st.columns([1, 4]); 
     with c[0]: img(h["photo"], 110)
-    c[1].markdown(f"### {h['name']} @ {h['alias']}\n{h['ta'] or ''}  \nHS **{h['hsno']}** · `{h['grade']}` · Beat {h['beat']} · {stname(h['st'])} PS · {sdof(h['st'])} S/D  \n{h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \nDare officer: {officer_name(h['dare']) if h['dare'] else '—'}")
-    tabs = st.tabs(["Particulars", "Visits / checks", "Actions", "Map / location", "Formats & reports", "Edit"])
+    c[1].markdown(f"### {h['name']} @ {h['alias']}\n{h['ta'] or ''}  \nHS **{h['hsno']}** · `{h['grade']}` · Beat {h['beat']} · {stname(h['st'])} PS · {sdof(h['st'])} S/D  \n{h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \nDare officer: {core.dare_label(h)}")
+    fa, fb, miss = prof.completeness(h)
+    st.progress(fa / fb, text=f"Profile {fa}/{fb} filled" + (" – missing: " + ", ".join(miss) if miss else " ✅"))
+    ftab, ptab, *tabs = st.tabs(["Full profile", "📷 Photos", "Particulars", "Visits / checks", "Actions", "Map / location", "Formats & reports", "Edit"])
+    with ftab: full_profile(h)
+    with ptab: photo_tab(h)
     with tabs[0]:
         st.write(f"**Address:** {h['address']}  \n**Phone:** {h['phone']} · **Father:** {h['father']} · **Age:** {h['age']} · **Occupation:** {h['occupation']}")
         for k in ["cases", "family", "assoc"]:
@@ -150,11 +158,78 @@ def hs_detail():
                 if st.button("Save action"): db.q("insert into acts(id,hs,type,date,status,ref,due,note) values(:i,:h,:t,:d,:s,:r,:du,:n)", i="a" + hashlib.md5(str(now_ist()).encode()).hexdigest()[:8], h=h["id"], t=t, d=today(), s=s, r=ref, du=str(due), n=note); log(f"Action {t} – HS {h['hsno']}"); st.rerun()
     with tabs[3]: hs_location(h)
     with tabs[4]:
-        if can_export(u): report_downloads(["hs_profile", "fin", "offender"], hsid=h["id"], filt={})
+        if can_export(u): report_downloads(["hs_sheet", "hs_profile", "fin", "offender"], hsid=h["id"], filt={})
         else: st.info("Export not allowed for beat staff")
     with tabs[5]:
         if can_edit(u): hs_form(h)
         else: st.info("View only")
+
+def full_profile(h):
+    """Detailed HS profile: view by section + edit form (field staff can fill it from the phone)."""
+    u = U(); ex = prof.get_extra(h["id"]); m = prof.extra_meta(h["id"])
+    st.caption(f"Last updated: {m['updated_at']} by {m['updated_by']}" if m else "Not filled yet.")
+    for sec, F in prof.FIELDS.items():
+        st.markdown(f"**{sec}**")
+        st.dataframe(pd.DataFrame([[l, ex.get(k, "")] for k, l, *_ in F], columns=["Item", "Details"]), hide_index=True, width="stretch")
+        if sec.startswith("B."): st.caption("House GPS: " + (f"{h['lat']:.5f}, {h['lng']:.5f} ({h['geo_src'] or '–'})" if h["lat"] is not None else "not set – Map / location tab-la save pannunga"))
+    st.markdown("**D. Associates**"); A = jl(h["assoc"]); st.dataframe(pd.DataFrame(A, columns=reports.TBL["assoc"][1]) if A else pd.DataFrame(columns=reports.TBL["assoc"][1]), hide_index=True, width="stretch")
+    for k, (t, cols) in prof.LISTS.items():
+        st.markdown(f"**{t}**"); R = ex.get(k, []); st.dataframe(pd.DataFrame(R, columns=cols) if R else pd.DataFrame(columns=cols), hide_index=True, width="stretch")
+    st.markdown("**G. Last visit / check log**")
+    C = db.q("select * from checks where hs=:h order by date desc, time desc limit 10", h=h["id"])
+    st.dataframe(pd.DataFrame([[f"{fmt(c['date'])} {c['time']}", c["by_name"], "Yes" if c["present"] else "No", "GPS" if c["lat"] is not None else "–", c["remarks"]] for c in C], columns=["Date & time", "By", "Seen?", "GPS", "Findings"]), hide_index=True, width="stretch")
+    if not can_field(u): return
+    with st.expander("✏ Fill / update field details", expanded=not ex):
+        with st.form("prof" + h["id"]):
+            new = {}
+            for sec, F in prof.FIELDS.items():
+                st.markdown(f"**{sec}**"); cols = st.columns(2)
+                for i, (k, l, kind, opts) in enumerate(F):
+                    c = cols[i % 2]
+                    if kind == "select": new[k] = c.selectbox(l, opts, opts.index(ex.get(k, "")) if ex.get(k, "") in opts else 0, key=f"pf_{k}")
+                    else: new[k] = c.text_input(l, ex.get(k, ""), key=f"pf_{k}")
+            st.caption("Aadhaar: last 4 digits mattum. Full number save aagaadhu.")
+            for k, (t, cols) in prof.LISTS.items():
+                st.markdown(f"**{t}** – row add panna keezha '+' click pannunga")
+                new[k] = st.data_editor(pd.DataFrame(ex.get(k, []), columns=cols) if ex.get(k) else pd.DataFrame(columns=cols, dtype=str), num_rows="dynamic", key=f"pe_{k}", width="stretch").fillna("").values.tolist()
+            if st.form_submit_button("Save field details", type="primary"):
+                old = {k: v for k, v in ex.items()}; d = prof.save_extra(h["id"], new, f"{u['rank']} {u['name']}")
+                ch = sorted(k for k in set(old) | set(d) if old.get(k) != d.get(k))
+                log(f"HS field details saved – HS {h['hsno']} (changed: {', '.join(ch) or 'none'})"); st.success("Saved"); st.rerun()
+
+def photo_tab(h):
+    """Upload / camera photos per HS (face, house, vehicle …). Date, time, GPS and HS are burned into each photo; SHA-256 of the original is kept."""
+    u = U(); P = prof.photos(h["id"])
+    if P:
+        cols = st.columns(3)
+        for i, p in enumerate(P):
+            with cols[i % 3]:
+                st.image(base64.b64decode(p["data"]), width="stretch")
+                st.caption(f"{'⭐ ' if p['main'] else ''}{prof.PHOTO_KINDS.get(p['kind'], p['kind'])} · {p['at']} · {p['by_name']}" + (f" · {p['note']}" if p["note"] else ""))
+                if can_field(u) and not p["main"] and p["kind"] in ("face", "face_side", "full") and st.button("⭐ Main photo", key="mp" + p["id"]):
+                    prof.set_main(h["id"], p["id"]); log(f"Main photo set – HS {h['hsno']}"); st.rerun()
+                if can_edit(u) and st.button("🗑 Delete", key="dp" + p["id"]):
+                    prof.delete_photo(h["id"], p["id"]); log(f"HS photo deleted – HS {h['hsno']} ({p['kind']}, {p['at']}, sha {p['hash'][:12]})"); st.rerun()
+    else: st.info("Photo illa. Face, house, vehicle photo edunga.")
+    if not can_field(u): return
+    st.markdown("**➕ Photo add pannunga**")
+    kind = st.selectbox("Photo type", list(prof.PHOTO_KINDS), format_func=lambda k: prof.PHOTO_KINDS[k], key="phk" + h["id"])
+    cam = st.camera_input("Camera (browser camera permission → Allow)", key="phc" + h["id"])
+    ups = st.file_uploader("…allathu phone camera / gallery – oru thadavai pala photo select pannalam", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key="phu" + h["id"])
+    note = st.text_input("Note (optional – e.g. 'new bike', 'house back side')", key="phn" + h["id"]); gps = get_gps("phgps" + h["id"])
+    st.caption(("📍 " + loc_txt(loc_tag(gps[0], gps[1], gps[2]))) if gps else "GPS varala – stamp-la 'GPS not available' nu varum.")
+    if st.button("Save photo(s)", type="primary", key="phs" + h["id"]):
+        files = ([cam] if cam else []) + list(ups or [])
+        if not files: st.error("Mudhalla photo edunga / select pannunga."); return
+        n = now_ist(); at = f"{n:%d.%m.%Y %H:%M:%S} IST"; saved = 0
+        for f in files:
+            raw = f.getvalue()
+            if len(raw) > 15 * 1024 * 1024: st.error(f"{getattr(f, 'name', 'photo')} – 15 MB-ku mela, skip."); continue
+            gtxt = f"GPS {gps[0]:.5f}, {gps[1]:.5f} ±{round(gps[2])} m" if gps else "GPS not available"
+            try: stored = stamp_image(raw, [f"HS {h['hsno']} · {h['alias']} · {prof.PHOTO_KINDS[kind]}", f"{at} · {u['rank']} {u['name']}", gtxt])
+            except Exception: st.error(f"{getattr(f, 'name', 'photo')} – image open aagala, skip."); continue
+            prof.add_photo(h, kind, raw, stored, u["id"], f"{u['rank']} {u['name']}", gps=gps, note=note, at=at); saved += 1
+        log(f"HS photo uploaded – HS {h['hsno']} ({saved} × {kind})"); st.success(f"{saved} photo saved"); st.rerun()
 
 def media_card(m):
     icon = {"photo": "📷", "video": "🎥", "audio": "🎙"}[m["kind"]]; st.markdown(f"{icon} **{m['kind'].title()}** {m['dur'] or ''} · {m['at']} · SHA-256 `{(m['hash'] or '')[:16]}…`")
@@ -481,7 +556,7 @@ def reports_page():
     f = dict(st=stf or None, sd=sds or None, beat=bt, grade=gr, officer=off or None)
     if isinstance(rng, tuple) and len(rng) == 2: f["d1"], f["d2"] = str(rng[0]), str(rng[1])
     report_downloads(kinds, None, f)
-    st.divider(); st.caption("One-HS reports (HS Profile, Financial Investigation, Offender Statement): HS register → Open → 'Formats & reports'.")
+    st.divider(); st.caption("One-HS reports (HS Details Sheet with photos, HS Profile, Financial Investigation, Offender Statement): HS register → Open → 'Formats & reports'.")
 
 
 # ------------------------------------------------------------------ settings / audit
@@ -501,3 +576,35 @@ def audit_page():
     u = U()
     if u["role"] not in ("sp", "sho", "insp"): st.info("Not allowed"); return
     st.subheader("Audit log"); st.dataframe(pd.DataFrame(db.q("select ist as time, user, action from audit order by id desc limit 300")), hide_index=True, width="stretch")
+
+
+# ------------------------------------------------------------------ import real HS list (CSV / Excel)
+def import_page():
+    """SHO / Inspector / SP upload the station HS list. Data goes to the app database only – never into GitHub."""
+    from . import importer
+    u = U()
+    if u["role"] not in ("sp", "sho", "insp"): st.info("Not allowed"); return
+    st.subheader("HS list import (CSV / Excel)")
+    ok, note = importer.allowed()
+    if not ok: st.error(note); st.caption("Template (dummy rows) download panni format paarkalaam:"); st.download_button("⬇ Template CSV", importer.template_csv(), "hs_import_template.csv", "text/csv"); return
+    if note: st.warning(note)
+    st.info("Real HS data = CONFIDENTIAL. SP written permission + login (REQUIRE_LOGIN=1) illaama cloud-la podaadheenga. File GitHub-la commit pannaadheenga.")
+    st.download_button("⬇ Template CSV (dummy rows)", importer.template_csv(), "hs_import_template.csv", "text/csv")
+    f = st.file_uploader("Station HS list – .csv or .xlsx", type=["csv", "xlsx"], key="imp_file")
+    if not f: return
+    rows = importer.read_rows(f.getvalue(), f.name); clean, err, warn = importer.validate(rows)
+    mine = set(my_stations(u)); outside = sorted({r["station"] for r in clean} - mine)
+    if outside: err.append("No access to station(s): " + ", ".join(stname(s) for s in outside)); clean = [r for r in clean if r["station"] in mine]
+    st.caption(f"{len(rows)} rows read · {len(clean)} OK · {len(err)} with errors")
+    for e in err: st.error(e)
+    for w in warn: st.warning(w)
+    if not clean: return
+    st.dataframe(pd.DataFrame(clean)[["station", "hs_no", "hs_type", "category", "name", "beat", "status", "bond_status", "mcu_status", "dare_officer"]], hide_index=True, width="stretch")
+    pv = importer.preview(clean)
+    for s, p in pv.items():
+        st.markdown(f"**{stname(s)}**: {p['in_file']} in file → {p['new']} new, {p['update']} update" + (f" · {len(p['not_in_file'])} HS already in app but NOT in file" if p["not_in_file"] else ""))
+    gone = sum(len(p["not_in_file"]) for p in pv.values())
+    rep = st.checkbox(f"Remove the {gone} HS not in the file (dummy HS, with their visits/photos/actions)", value=demo_mode() and gone > 0, disabled=not gone)
+    if st.button("Import", type="primary"):
+        r = importer.apply(clean, f"{u['rank']} {u['name']} ({u['id']})", replace=rep)
+        log(f"HS list import from file {f.name}: {r}"); st.success(f"Done – {r['new']} new, {r['updated']} updated, {r['removed']} removed."); st.balloons()

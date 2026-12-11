@@ -17,6 +17,7 @@ def my_stations(u):
     return [u["st"]]
 
 def can_edit(u): return u["role"] in ("insp", "sho", "writer")
+def can_field(u): return u["role"] in ("insp", "sho", "writer", "staff")     # field details + photo upload (beat staff only for HS in their scope)
 def can_sign(u): return u["role"] in ("insp", "sho")
 def can_export(u): return u["role"] != "staff"
 def is_sup(u): return u["role"] in ("sp", "dsp", "insp", "sho", "writer")
@@ -41,6 +42,12 @@ def deadline_over(): return now_ist() > deadline()
 def officer_name(oid):
     if oid == "insp": return "Inspector K. Manikandan (Demo)"
     u = db.one("select label from users where id=:i", i=oid); return u["label"] if u else (oid or "—")
+
+def dare_label(h):
+    """Dare officer: app user if linked, else the officer named in the imported HS list (text)."""
+    if h.get("dare"): return officer_name(h["dare"])
+    from .profile import get_extra
+    ex = get_extra(h["id"]); return " ".join(x for x in [ex.get("dare_officer", ""), f"({ex['dare_officer_phone']})" if ex.get("dare_officer_phone") else ""] if x) or "—"
 
 def round_visit(hid):
     r = rnd(); return db.one("select * from checks where hs=:h and dare=1 and date>=:s and date<=:e order by date desc, time desc limit 1", h=hid, s=r["start"], e=r["deadline"])
