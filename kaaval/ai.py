@@ -179,6 +179,21 @@ class AI:
         keys = ["work", "fam", "assoc", "phone", "veh", "bank", "prop", "neigh", "remarks"]
         return {"mock": mock, "label": LABEL, "fields": {k: _mask_id(_clip(o.get(k), 400)) if isinstance(o.get(k), str) else "" for k in keys}, "conf": _num01(o.get("confidence")), "model": "mock" if mock else self.model}
 
+    # ---- senior-officer questions over the (already scoped) HS table
+    def ask(self, question: str, table: str):
+        """Answer ONLY from the table given. Text-only call; returns {'mock','answer','label'}."""
+        q = _clip(question, 500)
+        if self._guard() == "mock": return {"mock": True, "label": LABEL, "answer": "மாதிரி நிலை: Gemini key இல்லை, அதனால் AI பதில் தர முடியாது. மேலே உள்ள 'விரைவு கேள்விகள்' பயன்படுத்தவும்.", "model": "mock"}
+        from google.genai import types
+        t0 = time.time(); status = "ok"
+        try:
+            prompt = ("கீழே உள்ள HS அட்டவணையில் இருந்து மட்டும் பதில் சொல்லவும். அட்டவணையில் இல்லாததை ஊகிக்க வேண்டாம்; 'தரவில் இல்லை' என்று சொல்லவும். எளிய தமிழில், சுருக்கமாக, தேவைப்பட்டால் புள்ளிகளாக. "
+                      "யாருடைய சாதி/மதம்/சமூகம் பற்றி ஊகிக்க வேண்டாம்.\n\nகேள்வி: " + q + "\n\nஅட்டவணை:\n" + table[:60000])
+            r = self._cl().models.generate_content(model=self.model, contents=prompt, config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0))
+            return {"mock": False, "label": LABEL, "answer": _clip((getattr(r, "text", "") or "").strip(), 6000), "model": self.model}
+        except Exception as e: status = "error"; raise AIError(explain(e)) from e
+        finally: self.audit_cb("ask", hashlib.sha256(q.encode()).hexdigest(), len(q), int((time.time() - t0) * 1000), status, self.model)
+
     # ---- voice / video -> transcript
     def transcribe(self, data: bytes, mime="audio/wav", kind="audio"):
         if self._guard() == "mock":

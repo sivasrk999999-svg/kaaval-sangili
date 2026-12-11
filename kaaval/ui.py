@@ -592,3 +592,78 @@ def audit_page():
     u = U()
     if u["role"] not in ("sp", "sho", "insp"): st.info("Not allowed"); return
     st.subheader("Audit log"); st.dataframe(pd.DataFrame(db.q("select ist as time, user, action from audit order by id desc limit 300")), hide_index=True, width="stretch")
+
+
+# ------------------------------------------------------------------ import / ask / one-HS format
+def import_page():
+    u = U()
+    if u["role"] not in ("sp", "sho", "insp", "writer"): st.info(t("அனுமதி இல்லை", "Not allowed")); return
+    from . import data_io
+    stc = PILOT_STATION or u["st"] or "te"
+    st.subheader(t("📥 HS பட்டியல் ஏற்றுக (Excel / CSV)", "📥 Load HS list (Excel / CSV)")); st.caption(t(f"நிலையம்: {stname(stc)} மட்டும்", f"Station: {stname(stc)} only"))
+    n = db.one("select count(*) n from hs where st=:s", s=stc)["n"]; st.info(t(f"தற்போது {n} HS பதிவுகள் உள்ளன. " + ("(இவை மாதிரி தரவு – முதல் ஏற்றத்தில் நீக்கப்படும்)" if demo_mode() and not db.get_setting("imported") else ""),
+                                                                 f"{n} HS records now. " + ("(demo data – removed on first import)" if demo_mode() and not db.get_setting("imported") else "")))
+    st.download_button(t("⬇ மாதிரி Excel பதிவிறக்கு", "⬇ Download template"), data_io.template_xlsx(), "HS_template.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    st.caption(t("வரிசைகள்: " , "Columns: ") + ", ".join(c[1] for c in data_io.COLS) + t(" (HS No, Name கட்டாயம்)", " (HS No and Name are required)"))
+    up = st.file_uploader(t("உங்கள் HS கோப்பை தேர்வு செய்க", "Choose your HS file"), type=["xlsx", "xlsm", "csv"], key="impf")
+    if not up: return
+    try: rows, errs = data_io.parse(data_io.read_file(up.getvalue(), up.name))
+    except Exception as e: st.error(str(e)); return
+    for e in errs[:30]: st.warning(e)
+    if not rows: st.error(t("சரியான வரிசைகள் இல்லை", "No valid rows")); return
+    st.success(t(f"{len(rows)} HS சரியாக படிக்கப்பட்டது", f"{len(rows)} valid HS rows read")); st.dataframe(pd.DataFrame(rows).head(10), hide_index=True, width="stretch")
+    rep = st.checkbox(t("கோப்பில் இல்லாத பழைய HS-ஐ நீக்கு", "Remove HS that are not in this file"), value=False)
+    if st.button(t("✔ உறுதி செய்து ஏற்று", "✔ Confirm and import"), type="primary"):
+        if demo_mode() and not db.get_setting("imported"): db.wipe_demo_hs(stc)
+        a, b, c = db.import_hs(rows, stc, rep); log(f"HS import – {a} new, {b} updated, {c} removed ({stc})")
+        st.success(t(f"புதிது {a} · புதுப்பிப்பு {b} · நீக்கம் {c}", f"New {a} · updated {b} · removed {c}"))
+
+
+def _hs_table(H):
+    lines = ["HS No | Name | Alias | Grade | Beat | Status | Dare officer | Last check (days ago) | Overdue | Address | Occupation"]
+    for h in H:
+        o, d = overdue(h); lines.append(" | ".join(str(x) for x in [h["hsno"], h["name"], h["alias"] or "", h["grade"], h["beat"], h["status"], dare_lbl(h), "never" if d == 999 or d is None else d, "yes" if o else "no", h["address"] or "", h["occupation"] or ""]))
+    return "\n".join(lines)
+
+
+def ask_page():
+    u = U()
+    if not is_sup(u): st.info(t("அனுமதி இல்லை", "Not allowed")); return
+    H = all_mine(u); st.subheader(t("💬 கேளுங்கள் – HS தகவல்", "💬 Ask – HS information")); st.caption(t(f"{scope_lbl(u)} · {len(H)} HS", f"{scope_lbl(u)} · {len(H)} HS"))
+    def show(rows, cols): st.dataframe(pd.DataFrame(rows, columns=cols), hide_index=True, width="stretch") if rows else st.success(t("யாரும் இல்லை 👍", "None 👍"))
+    def row(h, extra=None):
+        o, d = overdue(h); return [h["hsno"], h["name"], h["grade"], h["beat"], dare_lbl(h), "–" if d in (None, 999) else d] + ([extra] if extra is not None else [])
+    cols = ["HS No", t("பெயர்", "Name"), t("வகை", "Grade"), "Beat", "Dare", t("கடைசி சோதனை (நாள்)", "Last check (days)")]
+    QUICK = [("⏰ சோதனை தாமதமானவர்கள்", "Overdue", lambda h: overdue(h)[0]), ("🔴 A+ / A வகை", "Grade A+/A", lambda h: h["grade"] in ("A+", "A")),
+             ("🚫 தலைமறைவு", "Absconding", lambda h: h["status"] == "Absconding"), ("🔒 சிறையில்", "In jail", lambda h: h["status"] == "In jail"),
+             ("❓ Dare அலுவலர் இல்லை", "No Dare officer", lambda h: not h["dare"] and h["status"] not in ("In jail", "Closed")), ("📝 இன்று சந்திக்காதவர்கள்", "Not visited this round", lambda h: dare_status(h) in ("pending", "missed"))]
+    c = st.columns(2)
+    for i, (ta, en, f) in enumerate(QUICK):
+        if c[i % 2].button(t(ta, en), key="qq%d" % i, width="stretch"): st.session_state["askq"] = i
+    i = st.session_state.get("askq")
+    if i is not None:
+        ta, en, f = QUICK[i]; R = [row(h) for h in H if f(h)]; st.markdown(f"**{t(ta, en)} – {len(R)}**"); show(R, cols)
+    st.markdown("**" + t("பீட் வாரியாக", "By beat") + "**"); bb = {}
+    for h in H: bb.setdefault(h["beat"], {"n": 0, "o": 0}); bb[h["beat"]]["n"] += 1; bb[h["beat"]]["o"] += 1 if overdue(h)[0] else 0
+    show([[b, v["n"], v["o"]] for b, v in sorted(bb.items())], ["Beat", t("மொத்தம்", "Total"), t("தாமதம்", "Overdue")])
+    st.divider(); st.markdown("**" + t("உங்கள் சொந்த கேள்வி (AI)", "Your own question (AI)") + "**"); st.caption(t("எ.கா: 'பீட் 2-ல் A வகையில் யார் தாமதம்?'  – AI பதில் தானியங்கி; சரிபார்க்கவும். பெயர்/முகவரி Google-க்கு செல்லும் – உண்மை தரவுக்கு paid key வேண்டும்.", "e.g. 'Who in beat 2 grade A is overdue?' – AI answer is automatic; verify. HS details go to Google – real data needs a paid key."))
+    qn = st.text_input(t("கேள்வி", "Question"), key="askt")
+    if st.button(t("பதில் சொல்", "Answer"), type="primary") and qn.strip():
+        try:
+            with st.spinner(t("யோசிக்கிறேன்…", "Thinking…")): R = ai().ask(qn, _hs_table(H))
+            log("Ask AI"); st.session_state["askans"] = R
+        except AIError as e: st.error(str(e))
+    R = st.session_state.get("askans")
+    if R: st.markdown(R["answer"]); chip_txt = t("AI தானியங்கி – சரிபார்க்கவும்", "AI auto-generated – verify"); st.caption("🤖 " + chip_txt)
+
+
+def format_page():
+    u = U()
+    if not is_sup(u): st.info(t("அனுமதி இல்லை", "Not allowed")); return
+    st.subheader(t("📑 ஒரு HS-க்கு படிவம் எடு", "📑 Get the format for one HS")); H = sorted(all_mine(u), key=lambda h: h["name"])
+    if not H: st.info(t("HS இல்லை", "No HS")); return
+    qs = st.text_input(t("பெயர் / HS எண் தேடு", "Search name / HS no"), key="fmq"); L = [h for h in H if hs_matches(h, qs)] if qs else H
+    if not L: st.warning(t("கிடைக்கவில்லை", "No match")); return
+    h = st.selectbox(t("HS தேர்வு", "Choose HS"), L, format_func=lambda h: f"{h['name']} @ {h['alias'] or ''} · {h['hsno']} · {h['grade']}", key="fmh")
+    st.caption(f"👮 {dare_lbl(h)} · Beat {h['beat']} · {h['address'] or ''}")
+    report_downloads([k for k in reports.REPORT_TYPES if k in reports.ONE_HS], h["id"])

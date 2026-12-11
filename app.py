@@ -34,14 +34,15 @@ if "user" not in st.session_state:
     ui.login(); st.stop()
 u = st.session_state["user"]
 PAGES = {"Dashboard": ui.dashboard, "Capture & AI": ui.capture_page, "Marks report": ui.marks_page, "Scan & extract": ui.scan, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Dare officers": ui.dare_officers,
-         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Settings": ui.settings, "Audit log": ui.audit_page}
+         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Ask": ui.ask_page, "One HS format": ui.format_page, "Import HS": ui.import_page, "Settings": ui.settings, "Audit log": ui.audit_page}
 MENU_TA = {"Dashboard": "🏠 முகப்பு", "Capture & AI": "📷 படம் / குரல் பதிவு", "Marks report": "🔎 அடையாளக் குறிகள் அறிக்கை", "Scan & extract": "📄 ஆவணம் படிக்க", "HS register": "📒 HS பதிவேடு", "HS detail": "👤 HS விவரம்", "Visit entry": "✅ சந்திப்பு பதிவு",
-           "Dare officers": "👮 Dare அலுவலர்கள்", "My Dare list": "📝 என் Dare பட்டியல்", "Dare nomination": "➕ Dare நியமனம்", "Inspector review": "🖊 ஆய்வாளர் சரிபார்ப்பு", "Map": "🗺 வரைபடம்", "Contacts": "📞 தொலைபேசி எண்கள்", "Reports": "📑 அறிக்கைகள்", "Settings": "⚙ அமைப்புகள்", "Audit log": "🕘 பதிவு வரலாறு"}
+           "Dare officers": "👮 Dare அலுவலர்கள்", "My Dare list": "📝 என் Dare பட்டியல்", "Dare nomination": "➕ Dare நியமனம்", "Inspector review": "🖊 ஆய்வாளர் சரிபார்ப்பு", "Map": "🗺 வரைபடம்", "Contacts": "📞 தொலைபேசி எண்கள்", "Reports": "📑 அறிக்கைகள்", "Ask": "💬 கேளுங்கள்", "One HS format": "📑 ஒரு HS படிவம்", "Import HS": "📥 HS பட்டியல் ஏற்று", "Settings": "⚙ அமைப்புகள்", "Audit log": "🕘 பதிவு வரலாறு"}
 hide = set()
-if u["role"] == "staff": hide |= {"Dare officers", "Dare nomination", "Inspector review", "Reports", "Settings", "Audit log"}
+if u["role"] == "staff": hide |= {"Dare officers", "Dare nomination", "Inspector review", "Reports", "Settings", "Audit log", "Ask", "One HS format", "Import HS"}
 if u["role"] in ("sp", "dsp"): hide |= {"Visit entry", "My Dare list", "Scan & extract"}
 if u["role"] not in ("sp", "sho", "insp"): hide |= {"Settings", "Audit log"}
-if not can_edit(u): hide |= {"Dare nomination"}
+if not can_edit(u): hide |= {"Dare nomination", "Import HS"}
+if u["role"] in ("sp", "dsp"): hide |= {"Import HS"}
 if not can_sign(u): hide |= {"Inspector review"}
 names = [p for p in PAGES if p not in hide and p != "HS detail" or (p == "HS detail" and st.session_state.get("page") == "HS detail")]
 st.session_state.setdefault("page", "My Dare list" if u["role"] == "staff" and u.get("dare") and "My Dare list" in names else "Dashboard")

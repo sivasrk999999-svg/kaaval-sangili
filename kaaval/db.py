@@ -88,11 +88,56 @@ def _avatar(i, label):
 def ensure_seed():
     today = now_ist().strftime("%Y-%m-%d")
     if demo_mode():
-        if one("select count(*) n from users")["n"] == 0 or get_setting("seed_day") != today or get_setting("pilot") != PILOT_STATION: seed(today)
+        if one("select count(*) n from users")["n"] == 0 or (not get_setting("imported") and (get_setting("seed_day") != today or get_setting("pilot") != PILOT_STATION)): seed(today)
     elif one("select count(*) n from contacts")["n"] == 0:      # real deployment: NO dummy HS/users – only empty contact list + default settings
         from .contacts import contact_seed
         for c in contact_seed(): q("insert into contacts(id,g,name,num,scope,note,pub) values(:id,:g,:name,:num,:scope,:note,:pub)", **c)
         set_setting("freq", DEFAULT_FREQ); set_setting("round", {"label": "Dare officer HS visit", "start": today, "deadline": today, "time": "17:00"})
+    auto_import()
+
+
+def import_hs(rows, st_code, replace=False):
+    """Upsert parsed rows (data_io.parse) for ONE station. replace=True first removes that station's HS that are not in the file (and their checks)."""
+    import hashlib
+    users = {r["id"] for r in q("select id from users where st=:s", s=st_code)}; new = upd = 0; keep = set()
+    for r in rows:
+        ex = one("select id from hs where st=:s and lower(hsno)=lower(:n)", s=st_code, n=r["hsno"])
+        hid = ex["id"] if ex else "h" + hashlib.md5((st_code + r["hsno"]).encode()).hexdigest()[:10]; keep.add(hid)
+        dare = r["dare"] if r["dare"] in users else None
+        p = dict(i=hid, s=st_code, no=r["hsno"], n=r["name"], t=r["ta"], a=r["alias"], f=r["father"], ag=r["age"], g=r["grade"], b=r["beat"], ad=r["address"], p=r["phone"], stt=r["status"], oc=r["occupation"], d=dare, la=r["lat"], ln=r["lng"])
+        if ex:
+            q("update hs set name=:n,ta=:t,alias=:a,father=:f,age=:ag,grade=:g,beat=:b,address=:ad,phone=:p,status=:stt,occupation=:oc,dare=coalesce(:d,dare),lat=coalesce(:la,lat),lng=coalesce(:ln,lng) where id=:i", **p); upd += 1
+        else:
+            q("insert into hs(id,st,hsno,name,ta,alias,father,age,grade,beat,address,phone,status,occupation,dare,lat,lng,geo_src,opened_on,cases,family,assoc,fin) values(:i,:s,:no,:n,:t,:a,:f,:ag,:g,:b,:ad,:p,:stt,:oc,:d,:la,:ln,:gs,:op,'[]','[]','[]','{}')", gs="import" if r["lat"] is not None else None, op=now_ist().strftime("%Y-%m-%d"), **p); new += 1
+    gone = 0
+    if replace:
+        for h in q("select id from hs where st=:s", s=st_code):
+            if h["id"] not in keep: q("delete from checks where hs=:i", i=h["id"]); q("delete from hs where id=:i", i=h["id"]); gone += 1
+    set_setting("imported", True); return new, upd, gone
+
+
+def wipe_demo_hs(st_code):
+    for t in ("checks", "media", "media_corr", "acts"):
+        try: q(f"delete from {t} where hs in (select id from hs where st=:s)", s=st_code)
+        except Exception: pass
+    q("delete from hs where st=:s", s=st_code)
+
+
+def auto_import():
+    """If the secret HS_DATA_FILE names a file inside the app's data/ folder, load it (again only when the file changes)."""
+    from .config import secret
+    from . import data_io
+    name = secret("HS_DATA_FILE")
+    if not name: return
+    path = data_io.safe_data_path(name)
+    if not path: return
+    raw = open(path, "rb").read(); sha = data_io.file_sha(raw)
+    if get_setting("hs_file_sha") == sha: return
+    rows, errs = data_io.parse(data_io.read_file(raw, path))
+    if not rows: return
+    stc = PILOT_STATION or "te"
+    if not get_setting("imported"): wipe_demo_hs(stc)
+    import_hs(rows, stc, replace=True); set_setting("hs_file_sha", sha)
 
 
 def seed(today):
