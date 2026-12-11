@@ -19,6 +19,8 @@ def ai() -> AI:
     return AI(audit_cb=lambda kind, sha, n, ms, status, model: log(f"AI call {kind} · {model} · sha256 {sha[:16]}… · {n} bytes · {ms} ms · {status}"))
 def img(b64, w=70):
     if b64: st.image(base64.b64decode(b64), width=w)
+GCOL = {"A+": "red", "A": "orange", "B": "blue", "C": "gray"}
+def dare_lbl(h): return officer_name(h["dare"]) if h["dare"] else "not assigned"     # label = "<rank> <name>"
 def chip(t, c="gray"): return f":{c}-background[{t}]"
 def scope_lbl(u): return ("Thanjavur District" if len(STATIONS) > 1 else stname(next(iter(STATIONS))) + " PS (pilot)") if u["role"] == "sp" else f"{u['sd']} Sub-Division" if u["role"] == "dsp" else stname(u["st"]) + " PS" + (f" – Beat {u['beat']}" if u["role"] == "staff" and u["beat"] else "")
 
@@ -56,7 +58,7 @@ def dashboard():
     st.info(f"🛡 {r['label']} – visit + notebook by **{fmt(r['deadline'])} {r['time']} IST** · " + ("**deadline over**" if over else f"{int((dl - now_ist()).total_seconds() // 60) // 60} h {int((dl - now_ist()).total_seconds() // 60) % 60} min left"))
     od = [h for h in H if overdue(h)[0]]; c = dare_count([h for h in H if h["dare"]]); wk = {x["hs"] for x in db.q("select hs from checks where date>=:d", d=(date_ago(6))) if x["hs"] in ids}
     a, b, c2, d = st.columns(4); a.metric("HS", len(H)); b.metric("Checked 7 d", len(wk)); c2.metric("Overdue", len(od)); d.metric("Dare visited", f"{c['done']}/{c['need']}")
-    if od: st.error(f"⏰ {len(od)} HS check overdue"); st.dataframe(pd.DataFrame([[stname(h["st"]), h["hsno"], h["alias"], h["grade"], h["beat"], overdue(h)[1]] for h in od[:15]], columns=["Station", "HS No", "Alias", "Gr", "Beat", "Days"]), hide_index=True, width="stretch")
+    if od: st.error(f"⏰ {len(od)} HS check overdue"); st.dataframe(pd.DataFrame([[stname(h["st"]), h["hsno"], h["alias"], h["grade"], h["beat"], dare_lbl(h), overdue(h)[1]] for h in od[:15]], columns=["Station", "HS No", "Alias", "Gr", "Beat", "Dare officer", "Days"]), hide_index=True, width="stretch")
     if c["missed"] or c["ret"]: st.warning(f"Dare round: {c['missed']} missed, {c['ret']} returned by Inspector")
     A = [a for a in core.actions_for(ids) if a["status"] not in OPEN_NOT]
     st.caption(f"Open actions: {len(A)} (NBW {sum(a['type']=='nbw' for a in A)}, Goondas {sum(a['type']=='goondas' for a in A)}, Bond/Violation {sum(a['type'] in ('bond','bondviol') for a in A)})")
@@ -84,10 +86,12 @@ def hs_list():
     if sts != "All": H = [h for h in H if h["status"] == sts]
     st.caption(f"{len(H)} HS")
     for h in H[:60]:
-        o, d = overdue(h); c = st.columns([1, 6, 2])
-        with c[0]: img(h["photo"], 50)
-        c[1].markdown(f"**{h['name'].replace('(Demo) ','')}** {h['ta'] or ''} @ {h['alias']} · `{h['grade']}` · HS {h['hsno']}  \n{stname(h['st'])} · Beat {h['beat']} · {h['status']}" + (f" · :red[check overdue {d} d]" if o else ""))
-        if c[2].button("Open", key="o" + h["id"]): st.session_state["hs"] = h["id"]; st.session_state["page"] = "HS detail"; st.rerun()
+        o, d = overdue(h)
+        with st.container(border=True):
+            c = st.columns([1, 6, 2])
+            with c[0]: img(h["photo"], 56)
+            c[1].markdown(f"**{h['name'].replace('(Demo) ','')}** {h['ta'] or ''} @ {h['alias']}  \n{chip(h['grade'], GCOL.get(h['grade'], 'gray'))} HS {h['hsno']} · {stname(h['st'])} · Beat {h['beat']} · {h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \n👮 Dare officer: **{dare_lbl(h)}**")
+            if c[2].button("Open", key="o" + h["id"], width="stretch"): st.session_state["hs"] = h["id"]; st.session_state["page"] = "HS detail"; st.rerun()
     if can_edit(u): 
         with st.expander("➕ Add HS"): hs_form(None)
 
@@ -109,7 +113,7 @@ def hs_detail():
     if not h or h["st"] not in my_stations(u) or (u["role"] == "staff" and not (u["beat"] and h["beat"] == u["beat"]) and h["dare"] != u["id"]): st.warning("Not found / no access"); return
     o, d = overdue(h); c = st.columns([1, 4]); 
     with c[0]: img(h["photo"], 110)
-    c[1].markdown(f"### {h['name']} @ {h['alias']}\n{h['ta'] or ''}  \nHS **{h['hsno']}** · `{h['grade']}` · Beat {h['beat']} · {stname(h['st'])} PS · {sdof(h['st'])} S/D  \n{h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \nDare officer: {officer_name(h['dare']) if h['dare'] else '—'}")
+    c[1].markdown(f"### {h['name']} @ {h['alias']}\n{h['ta'] or ''}  \nHS **{h['hsno']}** · `{h['grade']}` · Beat {h['beat']} · {stname(h['st'])} PS · {sdof(h['st'])} S/D  \n{h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \n👮 Dare officer: **{dare_lbl(h)}**")
     tabs = st.tabs(["Particulars", "Visits / checks", "Actions", "Map / location", "Formats & reports", "Edit"])
     with tabs[0]:
         st.write(f"**Address:** {h['address']}  \n**Phone:** {h['phone']} · **Father:** {h['father']} · **Age:** {h['age']} · **Occupation:** {h['occupation']}")
@@ -402,12 +406,20 @@ def scan():
     u = U(); st.subheader("Scan & extract"); A = ai_banner("scan")
     st.caption("Photograph a document (HS card, register page, notice). The AI suggests the fields; you correct them and confirm. Nothing is saved without your confirmation.")
     typ = st.selectbox("Document type", ["HS card / register page", "Notice / summons", "ID card (Aadhaar is masked to last 4)", "Handwritten sheet"])
-    cam = st.camera_input("Camera"); up = st.file_uploader("…or upload a photo", type=["jpg", "jpeg", "png", "webp"])
+    n_ = st.session_state.setdefault("scn", 0)
+    st.caption("📱 Phone-la: **Browse files → Take photo** = back camera. Photo eduthadhum thaanaaga padikkum – vera button vendaam.")
+    up = st.file_uploader("📸 Document photo edu / upload", type=["jpg", "jpeg", "png", "webp"], key=f"scup{n_}")
+    with st.expander("Live camera (laptop / front camera)"): cam = st.camera_input("Camera", key=f"sccam{n_}", label_visibility="collapsed")
     src = cam or up
-    if src and st.button("Extract text", type="primary"):
-        try:
-            with st.spinner("Gemini padikkudhu…"): st.session_state["scan"] = A.extract_image(src.getvalue(), src.type or "image/jpeg", "fields")
-        except AIError as e: st.error(f"AI fail: {e}")
+    if src:
+        data = src.getvalue(); sha = hashlib.sha256(data).hexdigest(); cur = st.session_state.get("scan")
+        if not cur or cur.get("sha") != sha:       # auto-extract when a new photo arrives
+            try:
+                with st.spinner("Gemini padikkudhu…"): r = A.extract_image(data, mime_for(getattr(src, "name", "x.jpg"), "image/jpeg") if up and not cam else "image/jpeg", "fields")
+                r["sha"] = sha; st.session_state["scan"] = r
+                for k in ("ta", "roman", "name", "father", "hsno", "address", "phone", "idno", "cases", "dates", "v"): st.session_state.pop("sc" + k, None)   # reset form fields for the new document
+            except AIError as e: st.error(f"AI fail: {e}")
+    else: st.session_state.pop("scan", None)
     s = st.session_state.get("scan")
     if s:
         st.markdown(f"{chip(LABEL, 'orange')} model: {s['model']}"); F = s["fields"]; C = s["conf"]; out = {}
