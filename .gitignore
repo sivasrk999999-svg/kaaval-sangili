@@ -20,6 +20,7 @@ exports/
 !tests/**/*.csv
 # template = DUMMY rows only
 !templates/hs_import_template.csv
+!templates/work/*_template.csv
 # real station HS lists – keep on the office PC, never here
 *REAL*
 *_real*
