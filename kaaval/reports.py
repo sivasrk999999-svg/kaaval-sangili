@@ -22,11 +22,11 @@ TBL = {
     "gold": ("C3. Gold, cash and others", ["Description", "Quantity / weight", "Value (Rs.)", "In whose possession"]),
 }
 REPORT_TYPES = {
-    "hs_profile": "HS Profile (one HS)", "fin": "Financial Investigation & Property Freezing (one HS, Parts A–F)", "offender": "Offender Statement (one HS, Parts A–D)",
+    "hs_sheet": "HS Details Sheet with photos (one HS, A–H)", "hs_profile": "HS Profile (one HS)", "fin": "Financial Investigation & Property Freezing (one HS, Parts A–F)", "offender": "Offender Statement (one HS, Parts A–D)",
     "dare": "Dare officer visit report", "weekly": "Weekly HS check summary", "missed": "Missed / overdue check list", "beat": "Beat-wise HS list",
-    "rollup": "Station and sub-division roll-up", "sp": "SP daily report numbers",
+    "rollup": "Station and sub-division roll-up", "sp": "SP daily report numbers", "gaps": "HS profile gaps (photo / mobile / income / MCU / bond missing)",
 }
-ONE_HS = {"hs_profile", "fin", "offender"}
+ONE_HS = {"hs_sheet", "hs_profile", "fin", "offender"}
 
 
 def _meta(user, flt, extra=()):
@@ -111,6 +111,14 @@ def build(kind, user, f, hsid=None):
                  f"Goondas proposals: {cnt('goondas')}, Externment: {cnt('extern')}, Bail cancellation: {cnt('bailcan')} sir",
                  f"A+/A HS financial investigation started: {sum(1 for h in H if h['grade'] in ('A+','A') and fin_count(h)>0)} / {sum(h['grade'] in ('A+','A') for h in H)}, Freezing proposals: {cnt('freeze')} sir"]
         R.update(title="SP daily report numbers", ta="SP அறிக்கை எண்கள்", sections=[dict(title="Numbers", lines=lines)])
+    if kind == "gaps":
+        from .profile import completeness
+        rows = []
+        for h in sorted(H, key=lambda x: (x["st"], x["beat"], x["hsno"])):
+            a, b, miss = completeness(h); rows.append([stname(h["st"]), h["beat"], h["hsno"], h["alias"], h["grade"], f"{a}/{b}", ", ".join(miss) or "Complete", officer_name(h["dare"]) if h["dare"] else "—"])
+        done = sum(1 for r in rows if r[6] == "Complete")
+        R.update(title="HS profile gaps", ta="HS விவரம் – நிரப்ப வேண்டியவை", sections=[dict(title="Summary", lines=[f"HS: {len(rows)} · complete: {done} · with gaps: {len(rows) - done}"]),
+                 dict(title="HS-wise missing details", cols=["Station", "Beat", "HS No", "Alias", "Grade", "Filled", "Missing", "Dare officer"], rows=rows)])
     R["meta"] = _meta(user, fl); R["filename"] = f"{kind}_{now_ist().strftime('%d%m%Y_%H%M')}"; return R
 
 
@@ -122,6 +130,8 @@ def _one_hs(kind, user, h):
          ["Dare officer", officer_name(h["dare"]) if h["dare"] else "—"], ["House location", "" if h["lat"] is None else f"{h['lat']:.5f}, {h['lng']:.5f}"]], photo=h["photo"])
     T = lambda k, rows: dict(title=TBL[k][0], cols=TBL[k][1], rows=rows or [[""] * len(TBL[k][1])])
     R = dict(kind=kind, ta="", meta=_meta(user, [("HS", f"{h['hsno']} {h['alias']}"), ("Station", stname(h["st"]))]), filename=f"{kind}_{h['hsno'].replace('/','-')}_{now_ist().strftime('%d%m%Y_%H%M')}")
+    if kind == "hs_sheet":
+        return _hs_sheet(R, h, cases, assoc)
     if kind == "hs_profile":
         R.update(title="HS Profile", ta="வரலாற்றுத் தாள் (HS) விவரம்", sections=[A1, T("cases", cases), T("assoc", assoc), dict(title="Check record (last 5)", cols=["Date", "Time", "By", "Present", "Remarks"], rows=[[fmt(c["date"]), c["time"], c["by_name"], "Yes" if c["present"] else "No", c["remarks"]] for c in checks]),
                  dict(title="Preventive / court actions", cols=["Action", "Date", "Status", "Reference"], rows=A)])
@@ -135,6 +145,45 @@ def _one_hs(kind, user, h):
     else:
         R.update(title="Offender Statement", ta="குற்றவாளி வாக்குமூலம் (குடும்பம், வருமானம், சொத்து)", sections=[dict(title="Part A – Offender", cols=A1["cols"], rows=A1["rows"], photo=h["photo"]), T("family", fam)] + [T(k, fin.get(k, [])) for k in ["income", "bank", "property", "vehicle"]] +
                  [dict(title="Part C – Explanation of the offender for the source of money", lines=["", "", ""]), dict(title="Part D – Declaration, witnesses and certificate", lines=["The above particulars were stated by me and read over to me.", "", "Signature / thumb impression of offender ________    Witness 1 ________    Witness 2 ________", "Certificate of the recording officer: I recorded the statement as stated. ________ (Name, rank, date)"])])
+    return R
+
+
+def _hs_sheet(R, h, cases, assoc):
+    """Layout of the station's 'HS DETAILS SHEET' (sample: HS 520/20, 11.12.2026): A register, B field/location, C income, D associates,
+    E phone contacts, F pending cases & court, G visit log, photos, H findings + signatures. Blank rows left where nothing is recorded (fill at spot)."""
+    from .profile import get_extra, photos, main_photo, PHOTO_KINDS, LISTS, completeness, extra_meta
+    ex = get_extra(h["id"]); P = photos(h["id"]); g = lambda k: ex.get(k, "")
+    blank = lambda n, rows: rows if rows else [[""] * n for _ in range(3)]
+    lc = last_check(h["id"]); bond_acts = [a for a in db.q("select * from acts where hs=:h and type in ('bond','bondviol') order by date desc", h=h["id"])]
+    bond = g("bond_status") + (f" – {g('bond_ref')}" if g("bond_ref") else "") + (f", {g('bond_from')} to {g('bond_to')}" if g("bond_from") else "")
+    if not bond and bond_acts: bond = f"{bond_acts[0]['status']} – {bond_acts[0]['ref']}"
+    A = dict(title="A. Register details", cols=["Item", "Details"], photo=main_photo(h), photo_right=True, rows=[
+        ["HS No. / Category", f"{h['hsno']} / {h['grade']}"], ["Name", f"{h['name']} @ {h['alias']}"], ["Name (Tamil)", h["ta"] or ""], ["Age", h["age"]], ["Father", h["father"]],
+        ["Address (register)", h["address"]], ["SDO / Police station", f"{sdof(h['st'])} / {stname(h['st'])} PS"], ["Beat", f"Beat {h['beat']}"], ["Present status", h["status"]],
+        ["Bond (126/129 BNSS)", bond or "—"], ["MCU", (g("mcu_status") + (f" – {g('mcu_date')}" if g("mcu_date") else "")) or "—"],
+        ["Dare officer", officer_name(h["dare"]) if h["dare"] else "—"], ["Last check recorded", f"{fmt(lc['date'])} {lc['time']} – {lc['by_name']}" if lc else "No entry"]])
+    B = dict(title="B. Address, location & mobile", cols=["Item", "Details"], rows=[
+        ["Present residential address", g("present_address")], ["Landmark / street", g("landmark")], ["Native place / other address", g("native")],
+        ["House location (GPS)", "" if h["lat"] is None else f"{h['lat']:.5f}, {h['lng']:.5f} ({h['geo_src'] or '–'})"], ["HS mobile No(s).", g("mobiles")], ["WhatsApp / other app", g("whatsapp")],
+        ["Vehicle(s) used (Reg. No.)", g("vehicles")], ["Identification marks", g("id_marks")], ["Height / build", " / ".join(x for x in [g("height"), g("build")] if x)],
+        ["Photo taken / updated", f"{len(P)} photo(s), latest {P[0]['at']}" if P else "No photo uploaded"]])
+    C = dict(title="C. Source of income", cols=["Item", "Details"], rows=[["Occupation / work place", g("workplace") or h["occupation"] or ""], ["Employer / contact", g("employer")],
+        ["Monthly income (approx.)", g("monthly_income")], ["Property / vehicles / unusual spending", g("spending")], ["Bank a/c / UPI (if known)", g("bank_upi")]])
+    D = dict(title="D. Associates", cols=TBL["assoc"][1], rows=blank(5, assoc))
+    E = dict(title=LISTS["contacts"][0], cols=LISTS["contacts"][1], rows=blank(3, ex.get("contacts", [])))
+    pend = [[c[0], "", "", c[4] if len(c) > 4 else ""] for c in cases if len(c) > 2 and c[2] in ("UI", "PT")]
+    F = dict(title=LISTS["court"][0], cols=LISTS["court"][1], rows=blank(4, ex.get("court", []) + [r for r in pend if not any(r[0] and r[0] in x[0] for x in ex.get("court", []))]))
+    C10 = db.q("select * from checks where hs=:h order by date desc, time desc limit 10", h=h["id"])
+    nmed = lambda cid: db.one("select count(*) n from media where check_id=:c and kind='photo'", c=cid)["n"]
+    G = dict(title="G. Last visit / check log", cols=["Date & time", "Officer", "Seen?", "Photo / GPS", "Findings / action"], rows=blank(5, [[f"{fmt(c['date'])} {c['time']}", c["by_name"], "Yes" if c["present"] else "No",
+         ("photo " if nmed(c["id"]) else "") + ("GPS" if c["lat"] is not None else ""), c["remarks"] or ""] for c in C10]))
+    a, b, miss = completeness(h, ex, len(P))
+    PH = dict(title=f"Photos ({len(P)})", images=[(p["data"], f"{PHOTO_KINDS.get(p['kind'], p['kind'])} · {p['at']} · {p['by_name']}") for p in P],
+              lines=[f"{PHOTO_KINDS.get(p['kind'], p['kind'])} · {p['at']} · {p['by_name']} · SHA-256 {p['hash'][:16]}…" for p in P] or ["No photo uploaded – take face, house and vehicle photos at the next visit."])
+    H_ = dict(title="H. Officer's findings / action needed", lines=[f"Profile filled {a}/{b}." + (" Missing: " + ", ".join(miss) if miss else ""), "", "", "",
+              "Checking officer sign: ____________     Inspector: ____________     SHO remarks: ____________"])
+    R.update(title="HS DETAILS SHEET – CONFIDENTIAL", ta="வரலாற்றுத் தாள் விவரம்", sections=[A, B, C, D, E, F, G, PH, H_])
+    R["meta"] = R["meta"] + [("Profile last updated", (lambda m: f"{m['updated_at']} by {m['updated_by']}" if m else "—")(extra_meta(h["id"])))]
     return R
 
 
@@ -192,11 +241,16 @@ def to_docx(R) -> bytes:
     fp = sec.footer.paragraphs[0]; fp.alignment = WD_ALIGN_PARAGRAPH.CENTER; run(fp, FOOTER + "   ·   Page ", size=8); fld(fp, "PAGE"); run(fp, " of ", size=8); fld(fp, "NUMPAGES")
     for s in R["sections"]:
         p = d.add_paragraph(); p.paragraph_format.space_before = Pt(10); p.paragraph_format.keep_with_next = True; run(p, s["title"], True, 11, (0x1F, 0x3A, 0x68))
+        if s.get("images"):
+            import base64
+            for b64, cap in s["images"]:
+                d.add_picture(io.BytesIO(base64.b64decode(b64)), width=Cm(7)); run(d.add_paragraph(), cap, size=8)
+            continue
         if "lines" in s:
             for l in s["lines"]: run(d.add_paragraph(), l)
             continue
         if s.get("photo"):
-            import base64; d.add_picture(io.BytesIO(base64.b64decode(s["photo"])), width=Cm(2.6))
+            import base64; d.add_picture(io.BytesIO(base64.b64decode(s["photo"])), width=Cm(3.5 if s.get("photo_right") else 2.6))
         t = d.add_table(rows=1, cols=len(s["cols"])); t.style = "Table Grid"; t.autofit = True
         for j, c in enumerate(s["cols"]):
             cell = t.rows[0].cells[j]; cell.text = ""; run(cell.paragraphs[0], c, True, 9)
@@ -228,17 +282,45 @@ def to_pdf(R) -> bytes:
         for k, v in R["meta"]:
             r = t.row(); r.cell(k, style=None); r.cell(_plain(v))
     for s in R["sections"]:
-        pdf.ln(3); pdf.set_font("NotoSans", "B", 10); pdf.set_text_color(31, 58, 104); pdf.multi_cell(0, 6, s["title"], new_x="LMARGIN", new_y="NEXT"); pdf.set_text_color(0); pdf.set_font("NotoSans", "", 8)
+        pdf.ln(3)
+        if pdf.get_y() > pdf.h - 45: pdf.add_page()       # keep a heading with its table
+        pdf.set_font("NotoSans", "B", 10); pdf.set_text_color(31, 58, 104); pdf.multi_cell(0, 6, s["title"], new_x="LMARGIN", new_y="NEXT"); pdf.set_text_color(0); pdf.set_font("NotoSans", "", 8)
+        if s.get("images"):
+            _pdf_images(pdf, s["images"]); continue
         if "lines" in s:
             for l in s["lines"]: pdf.multi_cell(0, 5, l or " ", new_x="LMARGIN", new_y="NEXT")
             continue
-        if s.get("photo"):
+        n = len(s["cols"]); W = pdf.epw; y_img = None
+        if s.get("photo") and s.get("photo_right"):      # photo box on the right of the register table (as in the station's HS details sheet)
+            import base64
+            PW = 42; x0 = pdf.l_margin + W - PW; y0 = pdf.get_y(); pdf.set_draw_color(120); pdf.rect(x0, y0, PW, 52)
+            try: pdf.image(io.BytesIO(base64.b64decode(s["photo"])), x=x0 + 1, y=y0 + 1, w=PW - 2, h=50, keep_aspect_ratio=True)
+            except Exception: pdf.set_xy(x0, y0 + 22); pdf.cell(PW, 5, "PHOTO", align="C")
+            pdf.set_xy(pdf.l_margin, y0); W = W - PW - 4; y_img = y0 + 54
+        elif s.get("photo"):
             import base64; pdf.image(io.BytesIO(base64.b64decode(s["photo"])), w=22)
-        n = len(s["cols"]); W = pdf.epw
-        with pdf.table(headings_style=__import__("fpdf").FontFace(emphasis="BOLD", color=255, fill_color=(31, 58, 104)), line_height=4.5, text_align="LEFT", repeat_headings=1, width=W, cell_fill_mode=TableCellFillMode.ROWS, cell_fill_color=(245, 247, 250)) as t:
+        with pdf.table(headings_style=__import__("fpdf").FontFace(emphasis="BOLD", color=255, fill_color=(31, 58, 104)), line_height=4.5, text_align="LEFT", repeat_headings=1, width=W, align="LEFT", cell_fill_mode=TableCellFillMode.ROWS, cell_fill_color=(245, 247, 250)) as t:
             h = t.row()
             for c in s["cols"]: h.cell(c)
             for rr in s["rows"]:
                 r = t.row()
                 for v in rr: r.cell(_plain(v))
+        if y_img and pdf.get_y() < y_img: pdf.set_y(y_img)
     return bytes(pdf.output())
+
+
+def _pdf_images(pdf, images, per_row=3):
+    import base64
+    from PIL import Image
+    gap = 4; w = (pdf.epw - gap * (per_row - 1)) / per_row
+    for k in range(0, len(images), per_row):
+        row = images[k:k + per_row]; hs = []
+        for b64, _ in row:
+            im = Image.open(io.BytesIO(base64.b64decode(b64))); hs.append(w * im.height / im.width)
+        rh = min(max(hs), 75) + 10
+        if pdf.get_y() + rh > pdf.h - 18: pdf.add_page()
+        y = pdf.get_y()
+        for j, (b64, cap) in enumerate(row):
+            x = pdf.l_margin + j * (w + gap); pdf.image(io.BytesIO(base64.b64decode(b64)), x=x, y=y, w=w, h=rh - 10, keep_aspect_ratio=True)
+            pdf.set_xy(x, y + rh - 9); pdf.set_font("NotoSans", "", 6.5); pdf.multi_cell(w, 3.2, cap, align="C")
+        pdf.set_xy(pdf.l_margin, y + rh + 2)
