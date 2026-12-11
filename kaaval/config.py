@@ -38,6 +38,8 @@ STATIONS = {
     "te": ("Tanjore East", "Thanjavur Town"), "tw": ("Tanjore West", "Thanjavur Town"), "mc": ("Medical College", "Thanjavur Town"),
     "ke": ("Kumbakonam East", "Kumbakonam"), "kw": ("Kumbakonam West", "Kumbakonam"), "pt": ("Pattukkottai Town", "Pattukkottai"),
 }
+PILOT_STATION = secret("PILOT_STATION", "te")     # this deployment serves ONE station only (default: Tanjore East). Set to "" to show every station.
+if PILOT_STATION in STATIONS: STATIONS = {PILOT_STATION: STATIONS[PILOT_STATION]}
 SDS = sorted({v[1] for v in STATIONS.values()})
 stname = lambda k: STATIONS.get(k, ("?", "?"))[0]
 sdof = lambda k: STATIONS.get(k, ("?", "?"))[1]

@@ -3,7 +3,7 @@ Same SQLAlchemy code runs on both. Passwords are bcrypt hashes. Dummy seed data 
 import base64, io, json, os
 import bcrypt
 from sqlalchemy import create_engine, text
-from .config import secret, now_ist, demo_mode, STATIONS, DEFAULT_FREQ
+from .config import secret, now_ist, demo_mode, STATIONS, SDS, DEFAULT_FREQ, PILOT_STATION
 from .geo import GEO, house_pos
 
 _ENGINE = None
@@ -88,7 +88,7 @@ def _avatar(i, label):
 def ensure_seed():
     today = now_ist().strftime("%Y-%m-%d")
     if demo_mode():
-        if one("select count(*) n from users")["n"] == 0 or get_setting("seed_day") != today: seed(today)
+        if one("select count(*) n from users")["n"] == 0 or get_setting("seed_day") != today or get_setting("pilot") != PILOT_STATION: seed(today)
     elif one("select count(*) n from contacts")["n"] == 0:      # real deployment: NO dummy HS/users – only empty contact list + default settings
         from .contacts import contact_seed
         for c in contact_seed(): q("insert into contacts(id,g,name,num,scope,note,pub) values(:id,:g,:name,:num,:scope,:note,:pub)", **c)
@@ -101,6 +101,7 @@ def seed(today):
         for t in ["users", "hs", "checks", "media", "media_corr", "acts", "contacts", "audit", "settings"]: c.execute(text(f"delete from {t}"))
     pw = bcrypt.hashpw(b"demo123", bcrypt.gensalt(4)).decode()
     for u in USERS:
+        if u[4] and u[4] not in STATIONS or u[5] and u[5] not in SDS: continue      # pilot: only this station's users
         q("insert into users(id,pw_hash,name,rank,role,st,sd,beat,dare,active,label) values(:i,:p,:n,:r,:ro,:st,:sd,:b,:d,1,:l)", i=u[0], p=pw, n=u[1], r=u[2], ro=u[3], st=u[4], sd=u[5], b=u[6], d=u[7], l=f"{u[2]} {u[1]}")
     OFF = ["1101", "848"] + [f"d{i}" for i in range(1, 9)]; NODARE = [40, 41, 42]; JAIL = [0, 3, 30]; rr = 0
     from datetime import date, timedelta
@@ -111,6 +112,7 @@ def seed(today):
     H = []
     for i in range(51):
         k = i % 24; suf = (" " + chr(65 + (i - 24) % 26) + ".") if i >= 24 else ""; st = st_of(i); gr = grade_of(i); dare = ""
+        if st not in STATIONS: continue        # pilot: only this station's HS
         if st == "te" and i not in NODARE: dare = "insp" if gr in ("A+", "A") else OFF[rr % len(OFF)]; rr += (0 if gr in ("A+", "A") else 1)
         h = dict(id=f"h{i+1}", st=st, hsno=f"D-{101+i}/{15+i%10}", name=f"(Demo) {FN[k]}{suf}", ta=TA[k] + suf, alias=AL[k] + (f" {i}" if i >= 24 else ""), father=f"(Demo) Father {i+1}", age=24 + (i * 2) % 30,
                  grade=gr, beat=(i % 4) + 1, address=f"No.{10+i}, Demo Street {i+1}, {STATIONS[st][0]} (demo)", phone=f"98400 0{1000+i}"[-12:], status="In jail" if i in JAIL else ("Absconding" if i == 8 else "Active"),
@@ -147,5 +149,5 @@ def seed(today):
         q("insert into acts(id,hs,type,date,status,ref,due,note) values(:i,:h,:t,:d,:s,:r,:du,:n)", i=a[0], h=a[1], t=a[2], d=dago(a[3]), s=a[4], r=a[5], du=dago(a[6]) if a[6] is not None else "", n=a[7])
     for c in contact_seed():
         q("insert into contacts(id,g,name,num,scope,note,pub) values(:id,:g,:name,:num,:scope,:note,:pub)", **c)
-    set_setting("freq", DEFAULT_FREQ); set_setting("round", {"label": "Dare officer HS visit", "start": today, "deadline": today, "time": "17:00"}); set_setting("seed_day", today)
+    set_setting("freq", DEFAULT_FREQ); set_setting("round", {"label": "Dare officer HS visit", "start": today, "deadline": today, "time": "17:00"}); set_setting("seed_day", today); set_setting("pilot", PILOT_STATION)
     audit("system", "Demo data loaded")

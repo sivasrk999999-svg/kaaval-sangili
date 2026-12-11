@@ -20,7 +20,7 @@ def ai() -> AI:
 def img(b64, w=70):
     if b64: st.image(base64.b64decode(b64), width=w)
 def chip(t, c="gray"): return f":{c}-background[{t}]"
-def scope_lbl(u): return "Thanjavur District" if u["role"] == "sp" else f"{u['sd']} Sub-Division" if u["role"] == "dsp" else stname(u["st"]) + " PS" + (f" – Beat {u['beat']}" if u["role"] == "staff" and u["beat"] else "")
+def scope_lbl(u): return ("Thanjavur District" if len(STATIONS) > 1 else stname(next(iter(STATIONS))) + " PS (pilot)") if u["role"] == "sp" else f"{u['sd']} Sub-Division" if u["role"] == "dsp" else stname(u["st"]) + " PS" + (f" – Beat {u['beat']}" if u["role"] == "staff" and u["beat"] else "")
 
 
 # ------------------------------------------------------------------ login
