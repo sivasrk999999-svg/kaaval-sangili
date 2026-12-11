@@ -46,7 +46,8 @@ def test_station_reports_all_formats():
         assert reports.to_pdf(R)[:4] == b"%PDF" and reports.to_docx(R)[:2] == b"PK" and reports.to_xlsx(R)[:2] == b"PK"
 
 
-def test_station_pages_render():
+def test_station_pages_render(monkeypatch):
+    monkeypatch.setenv("SHOW_EXTRA_MODULES", "1")
     at = enter("sho")
     for pg in ["UI pendency", "CCTV map", "Case property", "Dashboard"]:
         at.sidebar.radio[0].set_value(pg).run(); assert not at.exception, pg

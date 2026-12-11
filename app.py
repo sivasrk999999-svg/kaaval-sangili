@@ -1,7 +1,7 @@
 """Kaaval Sangili – HS management (Thanjavur District Police). Run: streamlit run app.py"""
 import streamlit as st
 from kaaval import ui, ui_station, db
-from kaaval.config import APP_NAME, APP_NAME_TA, demo_mode, require_login
+from kaaval.config import APP_NAME, APP_NAME_TA, demo_mode, require_login, secret
 from kaaval.core import can_edit, can_sign, can_export, is_sup
 
 st.set_page_config(page_title=f"{APP_NAME}", page_icon="⛓", layout="centered")
@@ -11,8 +11,13 @@ db.engine()
 if "user" not in st.session_state:
     ui.login(); st.stop()
 u = st.session_state["user"]
-PAGES = {"Dashboard": ui.dashboard, "Capture & AI": ui.capture_page, "Scan & extract": ui.scan, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Dare officers": ui.dare_officers,
-         "My Dare list": ui.my_dare, "Dare nomination": ui.nominate, "Inspector review": ui.review, "Map": ui.map_page, "UI pendency": ui_station.ui_page, "CCTV map": ui_station.cctv_page, "Case property": ui_station.prop_page, "Contacts": ui.contacts, "Reports": ui.reports_page, "Import HS list": ui.import_page, "Settings": ui.settings, "Audit log": ui.audit_page}
+# HS check only (SHO 11.12.2026): menu = what is needed at an HS house + supervision of HS checks.
+PAGES = {"Dashboard": ui.dashboard, "HS register": ui.hs_list, "HS detail": ui.hs_detail, "Visit entry": ui.visit_entry, "Capture & AI": ui.capture_page,
+         "My Dare list": ui.my_dare, "Dare officers": ui.dare_officers, "Dare nomination": ui.nominate, "Inspector review": ui.review,
+         "Reports": ui.reports_page, "Import HS list": ui.import_page, "Settings": ui.settings, "Audit log": ui.audit_page}
+# Other screens stay in the code but are OFF unless SHOW_EXTRA_MODULES=1 (secret / env). Not part of the HS-check app.
+EXTRA = {"Scan & extract": ui.scan, "Map": ui.map_page, "Contacts": ui.contacts, "UI pendency": ui_station.ui_page, "CCTV map": ui_station.cctv_page, "Case property": ui_station.prop_page}
+if secret("SHOW_EXTRA_MODULES", "0") == "1": PAGES.update(EXTRA)
 hide = set()
 if u["role"] == "staff": hide |= {"Case property", "Dare officers", "Dare nomination", "Inspector review", "Reports", "Import HS list", "Settings", "Audit log"}
 if u["role"] in ("sp", "dsp"): hide |= {"Visit entry", "My Dare list", "Scan & extract"}
