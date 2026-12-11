@@ -33,6 +33,12 @@ MOCK_PERSON = {"marks": [{"type": "tattoo", "location": "Right forearm", "descri
                          {"type": "scar", "location": "Left eyebrow", "description": "About 2 cm vertical scar (demo)", "description_tamil": "சுமார் 2 செ.மீ நீளமுள்ள நேர் தழும்பு (demo)", "location_tamil": "இடது புருவம்", "confidence": 0.7}],
                "features": {"build": "medium", "hair": "Short black hair", "beard_moustache": "Thick moustache", "glasses": False, "head_covering": None, "clothing": "Check shirt", "other": None},
                "features_tamil": {"build": "நடுத்தர உடல்வாகு", "hair": "குட்டையான கருப்பு முடி", "beard_moustache": "அடர்த்தியான மீசை", "glasses": "இல்லை", "head_covering": None, "clothing": "கட்டம் போட்ட சட்டை", "other": None}, "photo_quality": "fair", "note": "(Demo) mock result"}
+VISIT_PROMPT = """This recording is a police officer's field interview (Tamil / English mixed) with a history-sheeter during a routine check. Fill ONLY what is clearly said; otherwise "". Do not guess or invent. Reply as JSON:
+{"work": string (present work / income source), "fam": string (family members at home), "assoc": string (associates / friends seen or named), "phone": string (phone numbers mentioned, digits only), "veh": string (vehicles), "bank": string (bank accounts, new ones), "prop": string (property, new purchases), "neigh": string (neighbour enquiry), "remarks": string (1-2 line summary of the interview),
+ "write_in": "tamil" , "confidence": 0-1}
+Write the values in Tamil script (English words stay in English)."""
+MOCK_VISIT = {"work": "லாரி டிரைவர் வேலை (demo)", "fam": "அம்மா, மனைவி வீட்டில் இருந்தனர் (demo)", "assoc": "நண்பர் சரவணன் அவ்வப்போது வருவார் (demo)", "phone": "9840001234", "veh": "புதிய வாகனம் எதுவும் இல்லை (demo)",
+              "bank": "புதிய கணக்கு இல்லை (demo)", "prop": "புதிய சொத்து இல்லை (demo)", "neigh": "புகார் எதுவும் இல்லை (demo)", "remarks": "வீட்டில் இருந்தார், அறிவுரை கூறப்பட்டது (demo)", "confidence": 0.7}
 MOCK_VOICE = [("நான் daily lorry ஓட்டுறேன் sir. வீட்டுக்கு பக்கத்துல புதுசா vehicle எதுவும் வாங்கல. Friend சரவணன் அப்பப்போ வருவான்.", "I drive a lorry daily, sir. I have not bought any new vehicle near the house. My friend Saravanan visits sometimes.",
                "naan daily lorry ottureen sir. veetukku pakkathula pudhusa vehicle edhuvum vaangala. friend saravanan appappo varuvaan.", "Tamil + English mix", 0.74),
               ("Bank passbook வீட்ல இருக்கு. Account number எனக்கு நியாபகம் இல்ல, wife கிட்ட கேளுங்க.", "The bank passbook is at home. I don't remember the account number, ask my wife.", "bank passbook veetla irukku. account number enakku niyabagam illa, wife kitta kelunga.", "Tamil + English mix", 0.70)]
@@ -165,6 +171,13 @@ class AI:
         fe = {k: ("Yes" if v is True else "No" if v is False else v) for k, v in fe.items()}
         feats = {k: dict(en=c(str(fe.get(k)) if fe.get(k) not in (None, "") else ""), ta=c(str(ft.get(k)) if ft.get(k) not in (None, "") else "")) for k in keys}
         return {"mock": mock, "label": LABEL, "marks": marks, "features": feats, "quality": c(o.get("photo_quality"), 10), "note": c(o.get("note"), 300), "model": "mock" if mock else self.model}
+
+    # ---- interview recording -> visit form fields (suggestion only; officer corrects)
+    def visit_fields(self, data: bytes, mime="audio/wav", kind="audio"):
+        if self._guard() == "mock": o = MOCK_VISIT; mock = True
+        else: o = self._call("visit_fields:" + kind, data, mime, VISIT_PROMPT); mock = False
+        keys = ["work", "fam", "assoc", "phone", "veh", "bank", "prop", "neigh", "remarks"]
+        return {"mock": mock, "label": LABEL, "fields": {k: _mask_id(_clip(o.get(k), 400)) if isinstance(o.get(k), str) else "" for k in keys}, "conf": _num01(o.get("confidence")), "model": "mock" if mock else self.model}
 
     # ---- voice / video -> transcript
     def transcribe(self, data: bytes, mime="audio/wav", kind="audio"):

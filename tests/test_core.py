@@ -85,7 +85,7 @@ def test_default_model_and_status_texts(monkeypatch):
     from kaaval.ai import MODEL_DEFAULT
     assert MODEL_DEFAULT == "gemini-3.8-flash"
     assert "MOCK MODE" in AI().status()[1] and "GEMINI_API_KEY" in AI().status()[1]
-    monkeypatch.setenv("GEMINI_API_KEY", "k"); assert AI().status()[1].startswith("Gemini connected")
+    monkeypatch.setenv("GEMINI_API_KEY", "k"); assert AI().status()[1].startswith("Gemini இணைக்கப்பட்டது")
 
 def test_big_video_uses_files_api_and_waits(monkeypatch):
     import kaaval.ai as ai_mod; monkeypatch.setattr(ai_mod, "INLINE_LIMIT", 10); monkeypatch.setattr(ai_mod.time, "sleep", lambda s: None)

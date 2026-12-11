@@ -190,6 +190,33 @@ def get_gps(key):
 
 
 # ------------------------------------------------------------------ visit entry
+QA = [("work", "1. தற்போது என்ன வேலை செய்கிறீர்கள்? வருமானம் எப்படி?", "1. What work do you do now? How do you earn?"), ("fam", "2. வீட்டில் யார் யார் இருக்கிறார்கள்?", "2. Who is at home?"),
+      ("assoc", "3. யார் யார் உங்களைப் பார்க்க வருகிறார்கள்? நண்பர்கள் யார்?", "3. Who visits you? Who are your friends?"), ("phone", "4. இப்போதைய போன் எண்கள் என்ன?", "4. What are your current phone numbers?"),
+      ("veh", "5. புதிய வாகனம் ஏதும் வாங்கினீர்களா?", "5. Did you buy any new vehicle?"), ("bank", "6. புதிய வங்கிக் கணக்கு ஏதும் உள்ளதா?", "6. Any new bank account?"),
+      ("prop", "7. புதிய சொத்து / நிலம் ஏதும் வாங்கினீர்களா?", "7. Any new property / land?"), ("neigh", "8. பக்கத்து வீட்டினர் ஏதேனும் புகார் சொன்னார்களா? (அவர்களிடம் கேட்டு எழுதவும்)", "8. Any complaint from neighbours? (ask them and write)")]
+V_KEYS = [k for k, _, _ in QA]
+
+
+def interview_helper(h):
+    """Guided interview: question checklist + officer speaks the answers (or records the talk) -> AI fills the form below. Officer must check; AI text is a suggestion."""
+    with st.expander(t("🎙 விசாரணை உதவி – பேசினால் படிவம் தானாக நிரம்பும்", "🎙 Interview helper – speak and the form fills itself"), expanded=True):
+        st.caption(t("கீழே உள்ள 8 கேள்விகளைக் கேளுங்கள். பதில்களை மைக்கில் பதிவு செய்தால் (அல்லது விசாரணைக்குப் பின் சுருக்கமாகப் பேசினால்) ஒவ்வொரு கேள்விக்கும் நேராக பதில் நிரம்பும். நீங்கள் சரிபார்த்துத் திருத்தவும்.", "Ask the 8 questions below. Record the answers (or speak a short summary afterwards) and each answer fills straight into its question. Check and correct."))
+        n_ = st.session_state.setdefault("ivn", 0); A = ai()
+        vo = st.audio_input(t("🎙 பதிவு செய்யவும்", "🎙 Record"), key=f"iv{n_}")
+        vf = st.file_uploader(t("…அல்லது ஆடியோ கோப்பு", "…or an audio file"), type=["m4a", "mp3", "wav", "ogg", "aac"], key=f"ivf{n_}")
+        src = (vo.getvalue(), "audio/wav") if vo else ((vf.getvalue(), mime_for(vf.name, "audio/mpeg")) if vf else None)
+        if src:
+            sha = hashlib.sha256(src[0]).hexdigest()
+            if st.session_state.get("iv_sha") != sha:
+                try:
+                    with st.spinner(t("AI படிக்கிறது…", "AI is reading…")): r = A.visit_fields(src[0], src[1])
+                    for k in V_KEYS: st.session_state["v_" + k] = r["fields"][k]
+                    st.session_state["v_rem"] = r["fields"]["remarks"]; st.session_state["iv_sha"] = sha; st.session_state["iv_mock"] = r["mock"]; log(f"AI interview fill – HS {h['hsno']} · sha256 {sha[:16]}…"); st.rerun()
+                except AIError as e: st.error(f"AI fail: {e}")
+        if st.session_state.get("iv_sha"):
+            st.success(t("✅ படிவம் நிரப்பப்பட்டது ↓ தவறு இருந்தால் திருத்தவும்.", "✅ Form filled ↓ correct anything that is wrong.") + (" (MOCK)" if st.session_state.get("iv_mock") else "")); st.markdown(f"{chip(LABEL, 'orange')}")
+
+
 def visit_entry():
     u = U(); h = db.one("select * from hs where id=:i", i=st.session_state.get("visit_hs"))
     if not h:
@@ -205,9 +232,11 @@ def visit_entry():
     else:
         st.warning("GPS not received yet – allow location in the browser. Fallback: type the coordinates (marked 'manual – not verified').")
         c1, c2 = st.columns(2); ml = c1.number_input("Latitude (manual)", value=float(h["lat"] or 0), format="%.6f"); mg = c2.number_input("Longitude (manual)", value=float(h["lng"] or 0), format="%.6f"); gps = (ml, mg, 0, "manual") if ml else None
-    present = st.radio("HS present?", ["Present", "Absent"], horizontal=True) == "Present"
-    f = {k: st.text_input(l, key="v_" + k) for k, l in [("work", "Present work / income source"), ("fam", "Family at home"), ("assoc", "Associates seen"), ("phone", "Current phone"), ("veh", "Vehicles"), ("bank", "Bank accounts (any new?)"), ("prop", "Property (any new?)"), ("neigh", "Neighbour enquiry")]}
-    remarks = st.text_area("Remarks (mandatory)", key="v_rem")
+    present = st.radio(t("HS வீட்டில் இருந்தாரா?", "HS present?"), ["Present", "Absent"], format_func=lambda x: t("இருந்தார்", "Present") if x == "Present" else t("இல்லை", "Absent"), horizontal=True) == "Present"
+    interview_helper(h)
+    st.markdown(t("### 📋 விசாரணைக் கேள்விகள்", "### 📋 Interview questions"))
+    f = {k: st.text_area(t(ta, en), key="v_" + k, height=80) for k, ta, en in QA}
+    remarks = st.text_area(t("📝 குறிப்பு (கட்டாயம்) – சுருக்கம்", "📝 Remarks (mandatory) – summary"), key="v_rem")
     media = capture_block(h, gps)
     reviewed = True
     if media: reviewed = st.checkbox("I have read the AI text and corrected it where wrong. I understand it is NOT a statement under BNSS.", key="airev")
@@ -223,7 +252,7 @@ def visit_entry():
             db.q("insert into media(id,check_id,kind,at,hash,size,lat,lng,loc,data,tr_text,tr_en,tr_roman,lang,conf,model) values(:id,:c,:k,:at,:h,:s,:la,:ln,:loc,:d,:t,:e,:r,:l,:cf,:m)", id=mid, c=cid, k=m["kind"], at=m["at"], h=m["hash"], s=m["size"], la=mg[0] if mg else None, ln=mg[1] if mg else None,
                  loc=json.dumps(loc_tag(mg[0], mg[1], mg[2])) if mg else "", d=m["data"] if m["kind"] == "photo" else "", t=m["tr_text"], e=m["tr_en"], r=m["tr_roman"], l=m["lang"], cf=m["conf"], m=m["model"])
             if m.get("corr", "").strip(): db.q("insert into media_corr(media_id,at,by_user,body) values(:m,:a,:u,:b)", m=mid, a=f"{n:%d.%m.%Y %H:%M} IST", u=u["name"], b=m["corr"].strip())
-        log(f"Visit saved – HS {h['hsno']} ({len(media)} media)"); st.session_state["pm"] = []; st.success("Saved. Date/time was stamped by the server."); st.session_state.pop("visit_hs")
+        log(f"Visit saved – HS {h['hsno']} ({len(media)} media)"); st.session_state["pm"] = []; st.session_state["ivn"] = st.session_state.get("ivn", 0) + 1; st.session_state.pop("iv_sha", None); [st.session_state.pop(k, None) for k in ["v_" + x for x in V_KEYS] + ["v_rem"]]; st.success(t("✅ சேமிக்கப்பட்டது. தேதி/நேரம் சர்வரால் பதிவானது.", "✅ Saved. Date/time was stamped by the server.")); st.session_state.pop("visit_hs")
 
 
 
@@ -363,13 +392,20 @@ def dare_officers():
             if (u["id"] == sel and s not in ("jail",)) and c[2].button("📝 Visit", key="dv" + h["id"]): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
 
 def my_dare():
-    u = U(); H = [h for h in db.q("select * from hs where dare=:o", o=u["id"]) if h["status"] != "Closed"]; st.subheader("எனது Dare பட்டியல்"); c = dare_count(H)
-    st.info(f"{c['done']}/{c['need']} visited today · deadline {core.rnd()['time']} IST"); 
+    u = U(); H = [h for h in db.q("select * from hs where dare=:o", o=u["id"]) if h["status"] != "Closed"]; c = dare_count(H)
+    st.subheader(t("👮 எனது Dare பட்டியல்", "👮 My Dare list")); st.markdown(f"**{u['rank']} {u['name']}**")
+    st.progress(c["done"] / c["need"] if c["need"] else 1.0, text=t(f"இன்று {c['done']} / {c['need']} சந்திப்பு முடிந்தது · கடைசி நேரம் {core.rnd()['time']}", f"{c['done']} / {c['need']} visited today · deadline {core.rnd()['time']}"))
+    if not H: st.info(t("உங்களுக்கு HS ஒதுக்கப்படவில்லை.", "No HS allocated to you.")); return
     for h in sorted(H, key=lambda h: ("missed ret pending visited nb seen jail".split().index(dare_status(h)))):
-        s = dare_status(h); v = core.round_visit(h["id"]); c1 = st.columns([5, 2, 2, 2]); c1[0].markdown(f"**{h['alias']}** `{h['grade']}` · HS {h['hsno']} · Beat {h['beat']}  \n{h['address']}  \n{DS[s][1]} {DS[s][0]}" + (f" — Inspector: {v['sign_remarks']}" if s == "ret" else ""))
-        if s != "jail" and c1[1].button("📝 Visit", key="mv" + h["id"]): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
-        if s == "visited" and c1[2].button("✔ Notebook", key="nb" + h["id"]): db.q("update checks set notebook=1 where id=:i", i=v["id"]); log(f"Notebook written – HS {h['hsno']}"); st.rerun()
-        if h["lat"] is not None: c1[3].link_button("🧭", gm_dir(h["lat"], h["lng"]))
+        s = dare_status(h); v = core.round_visit(h["id"])
+        with st.container(border=True):
+            c1 = st.columns([1, 5, 3]); 
+            with c1[0]: img(h["photo"], 56)
+            c1[1].markdown(f"**{h['name'].replace('(Demo) ','')}** @ {h['alias']} · {chip(h['grade'], GCOL.get(h['grade'], 'gray'))}  \nHS {h['hsno']} · Beat {h['beat']}  \n🏠 {h['address']}  \n{DS[s][1]} **{DS[s][0]}**" + (f" — Inspector: {v['sign_remarks']}" if s == "ret" and v else ""))
+            with c1[2]:
+                if s != "jail" and st.button(t("🎙 விசாரணை தொடங்கு", "🎙 Start interview"), key="mv" + h["id"], type="primary", width="stretch"): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
+                if s == "visited" and st.button(t("✔ குறிப்பேடு எழுதினேன்", "✔ Notebook written"), key="nb" + h["id"], width="stretch"): db.q("update checks set notebook=1 where id=:i", i=v["id"]); log(f"Notebook written – HS {h['hsno']}"); st.rerun()
+                if h["lat"] is not None: st.link_button(t("🧭 வழி காட்டு", "🧭 Navigate"), gm_dir(h["lat"], h["lng"]), width="stretch")
 
 def nominate():
     u = U(); 

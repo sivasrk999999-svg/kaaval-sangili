@@ -4,7 +4,7 @@ from kaaval import ui, db
 from kaaval.config import APP_NAME, APP_NAME_TA, demo_mode, require_login
 from kaaval.core import can_edit, can_sign, can_export, is_sup
 
-st.set_page_config(page_title=f"{APP_NAME}", page_icon="⛓", layout="wide")
+st.set_page_config(page_title=f"{APP_NAME}", page_icon="⛓", layout="wide", initial_sidebar_state="auto")
 CSS = """<style>
 html{font-size:17px}
 .block-container{max-width:1200px;padding-top:2rem}
@@ -24,6 +24,7 @@ h1,h2,h3{color:#1F3A68}
 .stButton button,.stDownloadButton button{border-radius:10px}
 [data-testid=stDataFrame]{border-radius:12px;box-shadow:0 1px 3px rgba(20,30,60,.06)}
 [data-baseweb=tab-list]{gap:6px}
+@media (max-width:640px){html{font-size:16px}.block-container{padding:3.5rem .8rem 4rem}[data-testid=stMetric]{padding:10px 12px}h1{font-size:1.6rem!important}h2,h3{font-size:1.25rem!important}[data-testid=stImage] img{max-width:56px}.stButton button,.stDownloadButton button,.stLinkButton a{width:100%}}
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
 if not demo_mode() and not require_login():
@@ -43,7 +44,7 @@ if u["role"] not in ("sp", "sho", "insp"): hide |= {"Settings", "Audit log"}
 if not can_edit(u): hide |= {"Dare nomination"}
 if not can_sign(u): hide |= {"Inspector review"}
 names = [p for p in PAGES if p not in hide and p != "HS detail" or (p == "HS detail" and st.session_state.get("page") == "HS detail")]
-st.session_state.setdefault("page", "Dashboard")
+st.session_state.setdefault("page", "My Dare list" if u["role"] == "staff" and u.get("dare") and "My Dare list" in names else "Dashboard")
 if st.session_state["page"] not in names: st.session_state["page"] = "Dashboard"
 with st.sidebar:
     st.session_state.setdefault("lang", "ta"); st.radio("மொழி / Language", ["ta", "en"], key="lang", format_func=lambda x: "தமிழ்" if x == "ta" else "English", horizontal=True)
