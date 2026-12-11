@@ -78,7 +78,7 @@ def st_filter(key="stf"):
 def hs_list():
     st.subheader("HS பதிவேடு / Register"); u = U(); stf = st_filter()
     q = st.text_input("🔍 Search – name / alias / HS No / father (Tamil, English or Tanglish)", placeholder="kutty, குட், D-105 …")
-    c1, c2, c3 = st.columns(3); gr = c1.multiselect("Grade", GRADES); bt = c2.selectbox("Beat", ["All", 1, 2, 3, 4]); sts = c3.selectbox("Status", ["All", "Active", "In jail", "Absconding"])
+    c1, c2, c3 = st.columns(3); gr = c1.multiselect("Grade", GRADES); bt = c2.selectbox("Beat", ["All", 1, 2, 3, 4]); sts = c3.selectbox("Status", ["All", "Active", "In jail", "Absconding", "Staying outside"])
     H = all_mine(u, stf)
     if q: H = [h for h in H if hs_matches(h, q)]
     if gr: H = [h for h in H if h["grade"] in gr]
@@ -113,7 +113,7 @@ def hs_detail():
     if not h or h["st"] not in my_stations(u) or (u["role"] == "staff" and not (u["beat"] and h["beat"] == u["beat"]) and h["dare"] != u["id"]): st.warning("Not found / no access"); return
     o, d = overdue(h); c = st.columns([1, 4]); 
     with c[0]: img(h["photo"], 110)
-    c[1].markdown(f"### {h['name']} @ {h['alias']}\n{h['ta'] or ''}  \nHS **{h['hsno']}** · `{h['grade']}` · Beat {h['beat']} · {stname(h['st'])} PS · {sdof(h['st'])} S/D  \n{h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \nDare officer: {officer_name(h['dare']) if h['dare'] else '—'}")
+    c[1].markdown(f"### {h['name']} @ {h['alias']}\n{h['ta'] or ''}  \nHS **{h['hsno']}** · `{h['grade']}` · Beat {h['beat']} · {stname(h['st'])} PS · {sdof(h['st'])} S/D  \n{h['status']}" + (f" · :red[check overdue {d} d]" if o else "") + f"  \nDare officer: {core.dare_label(h)}")
     fa, fb, miss = prof.completeness(h)
     st.progress(fa / fb, text=f"Profile {fa}/{fb} filled" + (" – missing: " + ", ".join(miss) if miss else " ✅"))
     ftab, ptab, *tabs = st.tabs(["Full profile", "📷 Photos", "Particulars", "Visits / checks", "Actions", "Map / location", "Formats & reports", "Edit"])
@@ -572,3 +572,35 @@ def audit_page():
     u = U()
     if u["role"] not in ("sp", "sho", "insp"): st.info("Not allowed"); return
     st.subheader("Audit log"); st.dataframe(pd.DataFrame(db.q("select ist as time, user, action from audit order by id desc limit 300")), hide_index=True, width="stretch")
+
+
+# ------------------------------------------------------------------ import real HS list (CSV / Excel)
+def import_page():
+    """SHO / Inspector / SP upload the station HS list. Data goes to the app database only – never into GitHub."""
+    from . import importer
+    u = U()
+    if u["role"] not in ("sp", "sho", "insp"): st.info("Not allowed"); return
+    st.subheader("HS list import (CSV / Excel)")
+    ok, note = importer.allowed()
+    if not ok: st.error(note); st.caption("Template (dummy rows) download panni format paarkalaam:"); st.download_button("⬇ Template CSV", importer.template_csv(), "hs_import_template.csv", "text/csv"); return
+    if note: st.warning(note)
+    st.info("Real HS data = CONFIDENTIAL. SP written permission + login (REQUIRE_LOGIN=1) illaama cloud-la podaadheenga. File GitHub-la commit pannaadheenga.")
+    st.download_button("⬇ Template CSV (dummy rows)", importer.template_csv(), "hs_import_template.csv", "text/csv")
+    f = st.file_uploader("Station HS list – .csv or .xlsx", type=["csv", "xlsx"], key="imp_file")
+    if not f: return
+    rows = importer.read_rows(f.getvalue(), f.name); clean, err, warn = importer.validate(rows)
+    mine = set(my_stations(u)); outside = sorted({r["station"] for r in clean} - mine)
+    if outside: err.append("No access to station(s): " + ", ".join(stname(s) for s in outside)); clean = [r for r in clean if r["station"] in mine]
+    st.caption(f"{len(rows)} rows read · {len(clean)} OK · {len(err)} with errors")
+    for e in err: st.error(e)
+    for w in warn: st.warning(w)
+    if not clean: return
+    st.dataframe(pd.DataFrame(clean)[["station", "hs_no", "hs_type", "category", "name", "beat", "status", "bond_status", "mcu_status", "dare_officer"]], hide_index=True, width="stretch")
+    pv = importer.preview(clean)
+    for s, p in pv.items():
+        st.markdown(f"**{stname(s)}**: {p['in_file']} in file → {p['new']} new, {p['update']} update" + (f" · {len(p['not_in_file'])} HS already in app but NOT in file" if p["not_in_file"] else ""))
+    gone = sum(len(p["not_in_file"]) for p in pv.values())
+    rep = st.checkbox(f"Remove the {gone} HS not in the file (dummy HS, with their visits/photos/actions)", value=demo_mode() and gone > 0, disabled=not gone)
+    if st.button("Import", type="primary"):
+        r = importer.apply(clean, f"{u['rank']} {u['name']} ({u['id']})", replace=rep)
+        log(f"HS list import from file {f.name}: {r}"); st.success(f"Done – {r['new']} new, {r['updated']} updated, {r['removed']} removed."); st.balloons()

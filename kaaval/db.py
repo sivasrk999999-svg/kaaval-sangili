@@ -91,7 +91,8 @@ def _avatar(i, label):
 def ensure_seed():
     today = now_ist().strftime("%Y-%m-%d")
     if demo_mode():
-        if one("select count(*) n from users")["n"] == 0 or get_setting("seed_day") != today: seed(today)
+        # daily dummy re-seed stops once a real HS list was imported (kaaval/importer.py) – only "Reset demo data" wipes it then
+        if one("select count(*) n from users")["n"] == 0 or (get_setting("seed_day") != today and not get_setting("real_data")): seed(today)
     elif one("select count(*) n from contacts")["n"] == 0:      # real deployment: NO dummy HS/users – only empty contact list + default settings
         from .contacts import contact_seed
         for c in contact_seed(): q("insert into contacts(id,g,name,num,scope,note,pub) values(:id,:g,:name,:num,:scope,:note,:pub)", **c)
