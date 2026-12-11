@@ -13,6 +13,7 @@ from .media import stamp_image, mime_for
 from .contacts import GROUPS
 
 
+def t(ta, en): return ta if st.session_state.get("lang", "ta") == "ta" else en      # Tamil is the default language
 def U(): return st.session_state["user"]
 def log(a): db.audit((f"{U()['rank']} {U()['name']} ({U()['id']})" + ("" if require_login() else " [unverified]")) if "user" in st.session_state else "anon", a)
 def ai() -> AI:
@@ -77,7 +78,7 @@ def st_filter(key="stf"):
 
 def hs_list():
     st.subheader("HS பதிவேடு / Register"); u = U(); stf = st_filter()
-    q = st.text_input("🔍 Search – name / alias / HS No / father (Tamil, English or Tanglish)", placeholder="kutty, குட், D-105 …")
+    q = st.text_input(t("🔍 தேடுக – பெயர் / பட்டப்பெயர் / HS எண் / தந்தை பெயர்", "🔍 Search – name / alias / HS No / father"), placeholder=t("தமிழ் அல்லது English: குட்டி, kutty, D-105", "Tamil or English: kutty, D-105"))
     c1, c2, c3 = st.columns(3); gr = c1.multiselect("Grade", GRADES); bt = c2.selectbox("Beat", ["All", 1, 2, 3, 4]); sts = c3.selectbox("Status", ["All", "Active", "In jail", "Absconding"])
     H = all_mine(u, stf)
     if q: H = [h for h in H if hs_matches(h, q)]
@@ -237,28 +238,28 @@ def ai_banner(key="x"):
 def capture_block(h, gps):
     """Photo (camera), voice (microphone), video + audio/photo file upload. Runs Gemini when a key is set. Items live in st.session_state['pm']."""
     media = st.session_state.setdefault("pm", []); A = ai_banner("cap")
-    st.caption("Date, time and GPS automatic-aa stamp aagum. AI text = suggestion ('auto-generated, verify').")
+    st.caption(t("தேதி, நேரம், இடம் (GPS) தானாகவே பதிவாகும். AI எழுதியது ஒரு பரிந்துரை மட்டுமே – சரிபார்க்கவும்.", "Date, time and GPS are stamped automatically. AI text is only a suggestion – please verify."))
     n_ = st.session_state.setdefault("capn", 0); seen = st.session_state.setdefault("pm_seen", set())   # key suffix rotates after each capture so widgets reset for the next one
-    t1, t2, t3 = st.tabs(["📷 Photo", "🎙 Voice", "🎥 Video"])
+    t1, t2, t3 = st.tabs([t("📷 படம்", "📷 Photo"), t("🎙 குரல்", "🎙 Voice"), t("🎥 வீடியோ", "🎥 Video")])
     items = []
     with t1:
-        doc = st.checkbox("Idhu document / card (stamp podaadhe – text mela varaadhu)", key="isdoc")
-        st.caption("📱 Phone-la: **Browse files → Take photo** = back camera, full quality. Photo eduthadhum thaanaaga save aagum – vera button vendaam.")
-        ups = st.file_uploader("📸 Photo edu / gallery-la irundhu (back camera)", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key=f"phup{n_}")
+        doc = st.checkbox(t("இது ஆவணம் / அட்டை (படத்தின் மேல் முத்திரை வேண்டாம்)", "This is a document / card (no stamp over the photo)"), key="isdoc")
+        st.caption(t("📱 போனில்: **Browse files → Take photo** அழுத்தினால் பின் கேமரா திறக்கும். படம் எடுத்ததும் தானாகவே சேமிக்கப்படும் – வேறு பட்டன் தேவையில்லை.", "📱 On phone: tap **Browse files → Take photo** to open the back camera. The photo saves by itself – no other button needed."))
+        ups = st.file_uploader(t("📸 படம் எடுக்கவும் / கேலரியில் இருந்து தேர்வு", "📸 Take / choose a photo"), type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key=f"phup{n_}")
         with st.expander("Live camera (laptop / front camera)"):
             cam = st.camera_input("Take photo", key=f"cam{n_}", label_visibility="collapsed")
         for f in ups: items.append(("photo", f.getvalue(), mime_for(f.name, "image/jpeg"), doc))
         if cam: items.append(("photo", cam.getvalue(), "image/jpeg", doc))
     with t2:
-        vo = st.audio_input("Voice note – mic button click panni pesunga", key=f"vo{n_}")
+        vo = st.audio_input(t("🎙 குரல் பதிவு – மைக் பட்டனை அழுத்திப் பேசுங்கள்", "🎙 Voice note – press the mic and speak"), key=f"vo{n_}")
         vf = st.file_uploader("…allathu audio file (m4a, mp3, wav)", type=["m4a", "mp3", "wav", "ogg", "aac"], key=f"vaup{n_}")
         if vo: items.append(("audio", vo.getvalue(), "audio/wav", False))
         if vf: items.append(("audio", vf.getvalue(), mime_for(vf.name, "audio/mpeg"), False))
     with t3:
-        st.caption(f"Phone-la 'Browse files' → 'Take video' – video eduthadhum thaanaaga save aagum (max {MAX_VIDEO_MB} MB, mp4/mov/webm/3gp).")
+        st.caption(t(f"போனில் 'Browse files' → 'Take video' அழுத்தவும். வீடியோ எடுத்ததும் தானாகச் சேமிக்கப்படும் (அதிகபட்சம் {MAX_VIDEO_MB} MB).", f"On phone tap 'Browse files' → 'Take video'. It saves by itself (max {MAX_VIDEO_MB} MB)."))
         vid = st.file_uploader("Video", type=["mp4", "mov", "webm", "3gp"], key=f"vidup{n_}")
         if vid:
-            if vid.size > MAX_VIDEO_MB * 1024 * 1024: st.error(f"Video {vid.size // 1048576} MB – {MAX_VIDEO_MB} MB-ku mela vendaam. Short video edunga.")
+            if vid.size > MAX_VIDEO_MB * 1024 * 1024: st.error(t(f"வீடியோ {vid.size // 1048576} MB உள்ளது. {MAX_VIDEO_MB} MB-க்கு மிகாமல் சிறிய வீடியோ எடுக்கவும்.", f"Video is {vid.size // 1048576} MB. Please record a shorter one (max {MAX_VIDEO_MB} MB)."))
             else: items.append(("video", vid.getvalue(), mime_for(vid.name, "video/mp4"), False))
     items = [it for it in items if hashlib.sha256(it[1]).hexdigest() not in seen]
     if items:   # auto-add: no extra button click
@@ -274,7 +275,7 @@ def capture_block(h, gps):
                 with st.spinner("Gemini padikkudhu…"):
                     if kind == "photo": r = A.extract_image(data, mime, "ocr"); it.update(tr_text=r["raw_text"], conf=r["conf"], model=r["model"], tr_en="", tr_roman="", lang="")
                     else: r = A.transcribe(data, mime, kind); it.update(tr_text=r["transcript"], tr_en=r["english"], tr_roman=r["roman"], lang=r["lang"], conf=r["conf"], model=r["model"])
-                if r.get("mock"): st.info("MOCK: ithu dummy text. Unmai text-ku GEMINI_API_KEY add pannunga.")
+                if r.get("mock"): st.info(t("மாதிரி (MOCK) முடிவு – உண்மையான AI-க்கு GEMINI_API_KEY சேர்க்கவும்.", "MOCK result – add GEMINI_API_KEY for real AI."))
             except AIError as e:
                 st.error(f"AI fail: {e}  → text-a remarks-la kai-yaala ezhudhunga."); it.update(tr_text="", tr_en="", tr_roman="", lang="", conf=0, model="failed")
             media.append(it)
@@ -291,11 +292,11 @@ def capture_block(h, gps):
     return media
 
 def capture_page():
-    u = U(); st.subheader("Capture & AI – photo / voice / video"); gps = get_gps("capgps")
+    u = U(); st.subheader(t("📷 படம் / குரல் / வீடியோ பதிவு", "Capture – photo / voice / video")); gps = get_gps("capgps")
     if gps: st.success(f"📍 GPS ±{round(gps[2])} m · {loc_txt(loc_tag(gps[0], gps[1], gps[2]))}")
-    else: st.info("GPS varala – browser-la location 'Allow' pannunga. Illaina stamp-la 'GPS not available' nu varum.")
+    else: st.info(t("📍 இடம் (GPS) கிடைக்கவில்லை – உலாவியில் 'Location → Allow' தேர்வு செய்யவும். இல்லையெனில் 'GPS not available' என்று பதிவாகும்.", "📍 GPS not found – allow Location in the browser, otherwise 'GPS not available' is stamped."))
     H = [h for h in all_mine(u) if h["status"] != "Closed"]
-    h = st.selectbox("HS (optional – stamp-ku)", [None] + H, format_func=lambda x: "— no HS —" if not x else f"{x['hsno']} · {x['alias']}")
+    h = st.selectbox(t("HS தேர்வு (விருப்பம்)", "HS (optional)"), [None] + H, format_func=lambda x: t("— HS இல்லை —", "— no HS —") if not x else f"{x['hsno']} · {x['alias']}")
     capture_block(h, gps)
     if h and u["role"] not in ("sp", "dsp") and st.session_state.get("pm") and st.button("➡ Intha items-oda Visit entry-ku po"): st.session_state["visit_hs"] = h["id"]; st.session_state["page"] = "Visit entry"; st.rerun()
 
@@ -307,10 +308,10 @@ def _small_jpeg(data, w=420):
 def marks_page():
     """Photo of a person -> visible identification marks + features (Tamil/English) -> one-click report. Description only, no face-matching."""
     u = U(); st.subheader("அடையாளக் குறிகள் / Marks & features report"); A = ai_banner("marks")
-    st.caption("Oruthara photo eduthaa, theriyura marks (tattoo, thazhumbu, mole…) + udal amsangal AI ezhudhum. Neenga check panni, 'Generate report' click – Tamil report udane varum. Aal-a adayalam kaattaadhu; photo-la theriyuradhu mattum.")
+    st.caption(t("ஒருவரின் படம் எடுத்தால் தெரியும் அடையாளக் குறிகள் (பச்சை, தழும்பு, மச்சம்) மற்றும் உடல் அம்சங்களை AI எழுதும். நீங்கள் சரிபார்த்து 'அறிக்கை உருவாக்கு' அழுத்தினால் தமிழ் அறிக்கை கிடைக்கும். ஆளை அடையாளம் காட்டாது – படத்தில் தெரிவதை மட்டுமே எழுதும்.", "Take a photo – AI writes the visible marks (tattoo, scar, mole) and features. Check, then press Generate report for a Tamil report. It never identifies the person – only what is visible."))
     n_ = st.session_state.setdefault("mkn", 0)
-    H = [h for h in all_mine(u) if h["status"] != "Closed"]; h = st.selectbox("HS (optional – report-la serkka)", [None] + H, format_func=lambda x: "— no HS —" if not x else f"{x['hsno']} · {x['alias']}", key="mkhs")
-    up = st.file_uploader("📸 Photo edu / upload (back camera)", type=["jpg", "jpeg", "png", "webp"], key=f"mkup{n_}")
+    H = [h for h in all_mine(u) if h["status"] != "Closed"]; h = st.selectbox(t("HS தேர்வு (அறிக்கையில் சேர்க்க – விருப்பம்)", "HS (optional – add to report)"), [None] + H, format_func=lambda x: t("— HS இல்லை —", "— no HS —") if not x else f"{x['hsno']} · {x['alias']}", key="mkhs")
+    up = st.file_uploader(t("📸 படம் எடுக்கவும் / தேர்வு செய்யவும்", "📸 Take / choose a photo"), type=["jpg", "jpeg", "png", "webp"], key=f"mkup{n_}")
     with st.expander("Live camera (laptop / front camera)"): cam = st.camera_input("Take photo", key=f"mkcam{n_}", label_visibility="collapsed")
     src = cam or up
     if not src: st.session_state.pop("mk", None); return
@@ -321,7 +322,7 @@ def marks_page():
         except AIError as e: st.error(f"AI fail: {e}"); return
         M = st.session_state["mk"] = dict(sha=sha, r=r, photo=base64.b64encode(_small_jpeg(data)).decode())
     r = M["r"]; st.image(base64.b64decode(M["photo"]), width=200)
-    if r.get("mock"): st.info("MOCK: ithu dummy result. Unmai result-ku GEMINI_API_KEY add pannunga.")
+    if r.get("mock"): st.info(t("மாதிரி (MOCK) முடிவு – உண்மையான AI-க்கு GEMINI_API_KEY சேர்க்கவும்.", "MOCK result – add GEMINI_API_KEY for real AI."))
     st.markdown(f"{chip(LABEL, 'orange')} Photo quality: **{r['quality'] or '–'}**" + (f" · {r['note']}" if r["note"] else ""))
     st.markdown("**Marks** – thevai illaadhadha delete pannalaam, thappu irundha thiruththalaam, puthusa add pannalaam")
     df = st.data_editor(pd.DataFrame(r["marks"], columns=["type", "loc", "loc_ta", "desc", "desc_ta", "conf"]).rename(columns={"type": "Type", "loc": "Location", "loc_ta": "இடம்", "desc": "Description", "desc_ta": "விவரம்", "conf": "Conf"}),
@@ -330,17 +331,17 @@ def marks_page():
     for k, (en, ta) in reports.FEAT_LBL.items():
         c1, c2 = st.columns(2); v = r["features"][k]
         feats[k] = dict(en=c1.text_input(en, v["en"], key=f"mkf{k}{sha[:8]}"), ta=c2.text_input(ta, v["ta"], key=f"mkt{k}{sha[:8]}"))
-    chk = st.checkbox("Photo-oda check panniten – correct", key=f"mkchk{sha[:8]}")
-    if st.button("📄 Generate report", type="primary", disabled=not chk):
+    chk = st.checkbox(t("✅ படத்துடன் சரிபார்த்தேன் – விவரங்கள் சரி", "✅ I checked against the photo – details are correct"), key=f"mkchk{sha[:8]}")
+    if st.button(t("📄 அறிக்கை உருவாக்கு", "📄 Generate report"), type="primary", disabled=not chk):
         marks = [dict(type=x["Type"] or "", loc=x["Location"] or "", loc_ta=x["இடம்"] or "", desc=x["Description"] or "", desc_ta=x["விவரம்"] or "") for x in df.to_dict("records") if any(str(v) not in ("", "None", "nan") for k, v in x.items() if k != "Conf")]
         R = reports.person_report(u, marks, feats, M["photo"], h, r["note"], r["quality"]); st.session_state["mkrep"] = dict(R=R, pdf=reports.to_pdf(R), docx=reports.to_docx(R)); log(f"Marks report generated – photo sha256 {sha[:16]}… {len(marks)} marks" + (f" · HS {h['hsno']}" if h else ""))
-    if not chk: st.caption("Mudhalla check box tick pannunga (AI text = suggestion).")
+    if not chk: st.caption(t("முதலில் மேலே உள்ள பெட்டியில் ✔ போடவும்.", "First tick the box above."))
     S = st.session_state.get("mkrep")
     if S:
         a, b = st.columns(2); st.success(f"{S['R']['title']} ready")
         a.download_button("⬇ PDF (Tamil)", S["pdf"], S["R"]["filename"] + ".pdf", "application/pdf", on_click=lambda: log("Export PDF – marks report"))
         b.download_button("⬇ Word", S["docx"], S["R"]["filename"] + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", on_click=lambda: log("Export DOCX – marks report"))
-        if st.button("Pudhu aal – clear"): st.session_state["mkn"] = n_ + 1; st.session_state.pop("mkrep", None); st.session_state.pop("mk", None); st.rerun()
+        if st.button(t("🆕 புதிய நபர் – அழி", "🆕 New person – clear")): st.session_state["mkn"] = n_ + 1; st.session_state.pop("mkrep", None); st.session_state.pop("mk", None); st.rerun()
 
 # ------------------------------------------------------------------ Dare officers
 def dare_officers():
@@ -407,8 +408,8 @@ def scan():
     st.caption("Photograph a document (HS card, register page, notice). The AI suggests the fields; you correct them and confirm. Nothing is saved without your confirmation.")
     typ = st.selectbox("Document type", ["HS card / register page", "Notice / summons", "ID card (Aadhaar is masked to last 4)", "Handwritten sheet"])
     n_ = st.session_state.setdefault("scn", 0)
-    st.caption("📱 Phone-la: **Browse files → Take photo** = back camera. Photo eduthadhum thaanaaga padikkum – vera button vendaam.")
-    up = st.file_uploader("📸 Document photo edu / upload", type=["jpg", "jpeg", "png", "webp"], key=f"scup{n_}")
+    st.caption(t("📱 போனில்: **Browse files → Take photo**. படம் எடுத்ததும் தானாகப் படிக்கும் – வேறு பட்டன் தேவையில்லை.", "📱 On phone: **Browse files → Take photo**. It reads automatically – no other button."))
+    up = st.file_uploader(t("📸 ஆவணத்தின் படம் எடுக்கவும்", "📸 Take a photo of the document"), type=["jpg", "jpeg", "png", "webp"], key=f"scup{n_}")
     with st.expander("Live camera (laptop / front camera)"): cam = st.camera_input("Camera", key=f"sccam{n_}", label_visibility="collapsed")
     src = cam or up
     if src:

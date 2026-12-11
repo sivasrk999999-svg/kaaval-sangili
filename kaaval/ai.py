@@ -71,9 +71,9 @@ class AI:
     @property
     def live(self): return bool(self._client or self.key)
     def status(self):
-        if not self.live: return "mock", "MOCK MODE: GEMINI_API_KEY illa. App → Settings → Secrets-la GEMINI_API_KEY add pannunga. Ippo kaattura text dummy (unmai illa)."
-        if not demo_mode() and self.tier != "paid": return "blocked", "AI NIRUTHTHAPPATTADHU: real-data mode-la GEMINI_TIER=\"paid\" venum (free tier-la anuppum photo/voice Google products improve panna use aagalaam)."
-        return "live", f"Gemini connected ✔ – model {self.model} · {self.tier} tier. (Key correct-aa nu paarkka 'Test Gemini connection' click pannunga.)"
+        if not self.live: return "mock", "மாதிரி நிலை (MOCK MODE): GEMINI_API_KEY இல்லை. இப்போது காட்டப்படும் எழுத்து மாதிரி மட்டுமே – உண்மையானது அல்ல. (Secrets-ல் GEMINI_API_KEY சேர்க்கவும்.)"
+        if not demo_mode() and self.tier != "paid": return "blocked", "AI நிறுத்தப்பட்டது: உண்மையான தரவு முறையில் GEMINI_TIER=\"paid\" வேண்டும் (இலவச நிலையில் படம்/குரல் Google-ஆல் பயன்படுத்தப்படலாம்)."
+        return "live", f"Gemini இணைக்கப்பட்டது ✔ – model {self.model} · {self.tier}. (சரிபார்க்க 'Test Gemini connection' அழுத்தவும்.)"
     def _guard(self):
         m, msg = self.status()
         if m == "blocked": raise AIError(msg)

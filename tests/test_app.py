@@ -8,10 +8,10 @@ def enter(uid):
 def test_no_login_picker_and_pages():
     at = enter("sho")
     for pg in ["Dashboard", "Capture & AI", "HS register", "Dare officers", "Dare nomination", "Inspector review", "Scan & extract", "Map", "Contacts", "Reports", "Settings", "Audit log"]:
-        at.sidebar.radio[0].set_value(pg).run(); assert not at.exception, pg
+        at.sidebar.radio(key="nav").set_value(pg).run(); assert not at.exception, pg
     assert "unverified" in db.q("select user from audit where action like 'Entered as%' order by id desc limit 1")[0]["user"]
 def test_staff_menu_restricted():
-    at = enter("1101"); assert "Reports" not in at.sidebar.radio[0].options and "Settings" not in at.sidebar.radio[0].options
+    at = enter("1101"); assert "Reports" not in at.sidebar.radio(key="nav").options and "Settings" not in at.sidebar.radio(key="nav").options
 def test_real_mode_blocks_without_login(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "0"); monkeypatch.setenv("REQUIRE_LOGIN", "0")
     at = T.AppTest.from_file(APP, default_timeout=60).run(); assert any("REAL-DATA mode" in e.value for e in at.error)
@@ -31,6 +31,6 @@ def test_visit_save_and_review_and_contact_edit():
     assert db.one("select count(*) n from contacts where num='04362 000000'")["n"] == 1 and "Contact edited" in db.q("select action from audit order by id desc limit 3")[0]["action"] + db.q("select action from audit order by id desc limit 3")[1]["action"]
 
 def test_capture_page_banner_mock_and_no_hs_dead_end():
-    at = enter("sho"); at.sidebar.radio[0].set_value("Capture & AI").run(); assert not at.exception
+    at = enter("sho"); at.sidebar.radio(key="nav").set_value("Capture & AI").run(); assert not at.exception
     assert any("MOCK MODE" in w.value for w in at.warning)
-    at.sidebar.radio[0].set_value("Visit entry").run(); assert not at.exception and at.selectbox          # HS picker instead of "open an HS first"
+    at.sidebar.radio(key="nav").set_value("Visit entry").run(); assert not at.exception and at.selectbox          # HS picker instead of "open an HS first"
