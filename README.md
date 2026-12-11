@@ -74,11 +74,3 @@ Real HS names/addresses/phones are **never committed** (this repository is publi
 4. Import works only with `REQUIRE_LOGIN=1`, or `LOCAL_ONLY=1` on the station's own PC (not on the internet). After an import the daily dummy re-seed stops; *Reset demo data* wipes it.
 
 **Before real data goes on any cloud deploy:** SP's written permission, `REQUIRE_LOGIN=1` (better `DEMO_MODE=0` + real users via `scripts/create_user.py`), a private app / India-region database, and the file kept off GitHub (`.gitignore` blocks `*.csv`, `*.xlsx`, `*REAL*`).
-
-## Station work modules (Task board + Station work)
-`kaaval/work.py` (rules, CSV/Excel import, reports) + `kaaval/ui_work.py` (screens). Own table `work`; no change to the HS schema.
-Sections: Overview · Task board (11 AM / 5 PM / 8 PM WhatsApp summary) · HS MCU tracker (district figure vs station pending, mismatch flags) ·
-Bond-over 126/129 BNSS & LIR (MC No, expiry alerts) · District pending list vs station action sheet · SP order registers (informer = paper only) ·
-Passport / verification / summons aging · Lok Adalat CSR closure counter · School children visit planner · Contact directory import (media group) · Dare visits (existing pages).
-Templates with DUMMY rows only: `templates/work/<module>_template.csv`. Real files are uploaded in the app – allowed only with REQUIRE_LOGIN=1 or LOCAL_ONLY=1 – and never committed.
-Screens (dummy data): `docs/screens/`.

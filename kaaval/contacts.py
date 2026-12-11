@@ -8,7 +8,7 @@ DISTRICT = [("SP, Thanjavur", "police"), ("ADSP, Thanjavur", "police"), ("Distri
             ("Thanjavur Medical College Hospital (TMCH) – Casualty / MRD", "med"), ("Collector office / Control room", "rev")]
 STATION = [("police", "Inspector"), ("police", "SHO i/c"), ("police", "Station landline / reception"), ("police", "Writer / GDO"), ("legal", "Judicial Magistrate court (jurisdiction)"),
            ("legal", "APP – Assistant Public Prosecutor"), ("med", "Government hospital – MRD / Casualty"), ("rev", "Tahsildar"), ("rev", "Fire station (local)")]
-GROUPS = [("emerg", "🚨 Emergency (public numbers)"), ("police", "👮 Police officers & control rooms"), ("legal", "⚖ Courts & legal"), ("med", "🏥 Medical"), ("rev", "🏛 Revenue & others"), ("media", "📰 Media (official use only)"), ("other", "📒 Other")]
+GROUPS = [("emerg", "🚨 Emergency (public numbers)"), ("police", "👮 Police officers & control rooms"), ("legal", "⚖ Courts & legal"), ("med", "🏥 Medical"), ("rev", "🏛 Revenue & others")]
 
 
 def contact_seed():

@@ -1,4 +1,0 @@
-﻿station,hs_no,name,hs_type,category,mcu_status,mcu_date,mcu_ref,in_district_list,owner,remarks
-te,D-101/15,(Demo) HS 1,Rowdy,A,Taken,21.11.2026,MCU (demo) 200,N,SSI Demo-3,
-te,D-102/16,(Demo) HS 2,Rowdy,B,Pending,,,Y,HC Demo-4,
-te,D-103/17,(Demo) HS 3,Rowdy,C,Taken,19.11.2026,MCU (demo) 202,Y,Gr I PC 1101 (Demo),
